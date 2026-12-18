@@ -1,0 +1,12 @@
+import type { Metadata } from "next";
+import SignInPage from "@/components/auth/SignInPage";
+
+export const metadata: Metadata = {
+  title: "Sign in",
+};
+
+export const instant = false;
+
+export default function LoginPage() {
+  return <SignInPage />;
+}
