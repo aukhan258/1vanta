@@ -8,7 +8,6 @@ import {
   createWebsite,
   getWebsiteById,
   getWebsiteDesign,
-  getWebsites,
   updateWebsite,
   updateWebsiteDesign,
   type Website,
@@ -197,7 +196,7 @@ export default function WebsiteFormPage(props: WebsiteFormPageProps) {
         return;
       }
 
-      await createWebsite({
+      const createdWebsite = await createWebsite({
         name: name.trim(),
         url: websiteUrl,
         category,
@@ -205,27 +204,6 @@ export default function WebsiteFormPage(props: WebsiteFormPageProps) {
       });
 
       if (Object.values(contacts).some(Boolean)) {
-        let loadedWebsites: Website[];
-        try {
-          loadedWebsites = await getWebsites();
-        } catch (refreshError) {
-          throw new Error(
-            `Website created, but the list could not be refreshed: ${asMessage(
-              refreshError,
-              "Please try again.",
-            )}`,
-          );
-        }
-        const createdWebsite = loadedWebsites.find(
-          (item) =>
-            item.name === name.trim() &&
-            item.url.replace(/\/+$/, "") === websiteUrl.replace(/\/+$/, ""),
-        );
-        if (!createdWebsite) {
-          throw new Error(
-            "Website created, but its contact details could not be saved. Set them in Design > Footer content.",
-          );
-        }
         try {
           await saveContactDetails(createdWebsite.id, contacts);
         } catch (contactSaveError) {
@@ -331,10 +309,7 @@ export default function WebsiteFormPage(props: WebsiteFormPageProps) {
                     </small>
                   ) : name.trim() && temporaryUrl ? (
                     <small className="website-temporary-domain">
-                      Temporary domain:{" "}
-                      <a href={temporaryUrl} rel="noreferrer" target="_blank">
-                        {temporaryDomain}.{temporaryWebsiteBaseHost}
-                      </a>
+                      The temporary site URL is assigned when you save.
                     </small>
                   ) : null}
                 </label>

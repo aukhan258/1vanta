@@ -87,10 +87,12 @@ members need `media:manage` or `pages:edit`.
 New websites have a backend-tracked 10-minute creation status, returned by
 `GET /api/websites/{id}/creation-status`. The directory displays the countdown
 and updates the website to Ready when the countdown expires. Apply the Laravel
-migration before using these fields and endpoint. The frontend generates the
-temporary URL from the website name and current host. Local `.localhost`
-previews use HTTP because the development server does not enable TLS by default;
-production preview links use HTTPS.
+migration before using these fields and endpoint. In local development, temporary
+`.localhost` URLs use the Next.js preview renderer over HTTP. In production,
+Laravel assigns each site a path-based preview URL at
+`{Laravel API host}/preview/{websiteId}` and renders the published site from the
+Laravel VPS. The VPS web server must route `/preview/*` requests to Laravel's
+`public` document root; wildcard DNS is not required.
 
 ## Run locally
 

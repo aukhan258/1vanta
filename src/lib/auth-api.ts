@@ -2440,10 +2440,19 @@ export async function createWebsite(input: {
   category: string;
   description?: string;
 }) {
-  return request<unknown>("/websites", {
+  const payload = await request<unknown>("/websites", {
     method: "POST",
     body: JSON.stringify(input),
   });
+  const websitePayload =
+    payload && typeof payload === "object" && "website" in payload
+      ? payload.website
+      : null;
+  const website = normalizeWebsite(websitePayload);
+  if (!website) {
+    throw new Error("The websites API returned an invalid created website.");
+  }
+  return website;
 }
 
 export async function updateWebsite(
