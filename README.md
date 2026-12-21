@@ -69,9 +69,9 @@ Website creation sends `name`, `url`, `category`, and an optional description.
 Laravel creates Home, About Us, Contact Us, Privacy Policy, Cookie Policy, and
 Terms and Conditions pages with category-based starter copy. Home, About Us,
 and Contact Us are published; the legal pages remain drafts for review.
-Local `.localhost` preview hosts route requests to the Next.js preview renderer.
-Production customer domains do not pass through this renderer and must resolve
-to Laravel, which serves published pages and blog posts as HTML.
+Customer website previews and production domains are served by Laravel, which
+renders published pages and blog posts as HTML. The Next.js app remains the
+marketing and authenticated workspace frontend.
 Draft legal pages are intentionally unavailable to public visitors until they
 are reviewed and published.
 
@@ -87,12 +87,11 @@ members need `media:manage` or `pages:edit`.
 New websites have a backend-tracked 10-minute creation status, returned by
 `GET /api/websites/{id}/creation-status`. The directory displays the countdown
 and updates the website to Ready when the countdown expires. Apply the Laravel
-migration before using these fields and endpoint. In local development, temporary
-`.localhost` URLs use the Next.js preview renderer over HTTP. In production,
-Laravel assigns each site a path-based preview URL at
-`{Laravel API host}/preview/{websiteId}` and renders the published site from the
-Laravel VPS. The VPS web server must route `/preview/*` requests to Laravel's
-`public` document root; wildcard DNS is not required.
+migration before using these fields and endpoint. Laravel assigns each site a
+temporary hostname such as `http://my-site-123.app.example.com` and renders the
+published site from the Laravel VPS. Configure `WEBSITE_PREVIEW_HOST`, wildcard
+DNS, and the web server host alias in Laravel. The IP-based
+`{Laravel API host}/preview/{websiteId}` path remains available as a fallback.
 
 ## Run locally
 
