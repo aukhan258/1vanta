@@ -25,15 +25,42 @@ export function WebsitePageCustomCodePreview({
 }: {
   customCode: WebsitePageBuilderCustomCode;
 }) {
+  const frameRef = useRef<HTMLIFrameElement>(null);
+  const [frameHeight, setFrameHeight] = useState(180);
+
+  useEffect(() => {
+    const handleMessage = (event: MessageEvent<unknown>) => {
+      if (event.source !== frameRef.current?.contentWindow) return;
+      if (
+        !event.data ||
+        typeof event.data !== "object" ||
+        !("type" in event.data) ||
+        event.data.type !== "website-page-custom-code-size" ||
+        !("height" in event.data) ||
+        typeof event.data.height !== "number" ||
+        !Number.isFinite(event.data.height)
+      ) {
+        return;
+      }
+
+      setFrameHeight(Math.max(180, Math.min(5000, Math.ceil(event.data.height))));
+    };
+
+    window.addEventListener("message", handleMessage);
+    return () => window.removeEventListener("message", handleMessage);
+  }, []);
+
   if (!customCode.html && !customCode.css && !customCode.javascript) return null;
 
   const srcDoc = [
     "<!doctype html><html><head>",
+    '<meta name="viewport" content="width=device-width, initial-scale=1"> ',
     '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data: blob: https: http:; media-src data: blob: https: http:; font-src data:; connect-src \'none\'; form-action \'none\'; base-uri \'none\'; frame-src \'none\'">',
     `<style>${customCode.css}</style>`,
     "</head><body>",
     customCode.html,
     customCode.javascript ? `<script>${customCode.javascript}</script>` : "",
+    '<script>(()=>{const resize=()=>parent.postMessage({type:"website-page-custom-code-size",height:document.documentElement.scrollHeight},"*");addEventListener("load",resize);new ResizeObserver(resize).observe(document.documentElement);resize()})()</script>',
     "</body></html>",
   ].join("");
 
@@ -41,9 +68,11 @@ export function WebsitePageCustomCodePreview({
     <iframe
       className="website-builder-custom-code-frame"
       referrerPolicy="no-referrer"
+      ref={frameRef}
       sandbox="allow-scripts"
       srcDoc={srcDoc}
       title="Isolated custom page code preview"
+      height={frameHeight}
     />
   );
 }

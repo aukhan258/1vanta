@@ -3926,30 +3926,22 @@ export default function WebsitePageBuilderPage({
                 </pre>
               </div>
               <label className="website-builder-code-field">
-                {codePanelTab === "html" ? "Custom HTML snippet" : codePanelTab === "css" ? "Custom CSS snippet" : "Custom JavaScript snippet"}
+                {codePanelTab === "html" ? "Custom HTML snippet" : codePanelTab === "css" ? "Custom page CSS snippet" : "Custom JavaScript snippet"}
                 <textarea
                   onChange={(event) => {
-                    if (codePanelTab === "css" && selectedElement) {
-                      setElements((current) =>
-                        updateWebsitePageBuilderElement(
-                          current,
-                          selectedElement.id,
-                          { customCss: event.target.value },
-                        ),
-                      );
-                    } else {
-                      setCustomCode((current) => ({ ...current, [codePanelTab]: event.target.value }));
-                    }
+                    setCustomCode((current) => ({ ...current, [codePanelTab]: event.target.value }));
                     markChanged();
                   }}
                   rows={9}
                   spellCheck={false}
-                  value={codePanelTab === "css" && selectedElement
-                    ? selectedElement.customCss
-                    : customCode[codePanelTab]}
+                  value={customCode[codePanelTab]}
                 />
               </label>
               <p className="website-builder-field-hint">
+                {codePanelTab === "css"
+                  ? "Page CSS applies to the custom HTML snippet only. Use Settings > Advanced for selected-element CSS declarations."
+                  : null}
+                {codePanelTab === "css" ? " " : null}
                 The preview is sandboxed and cannot access or modify the surrounding page.
               </p>
             </section>
