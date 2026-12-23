@@ -68,6 +68,10 @@ import {
   type WebsitePageBuilderCustomCode,
   type WebsitePageHtmlElementTag,
   websitePageHtmlElementTags,
+  websitePageSectionRootClass,
+  websitePageSectionRowClass,
+  websitePageSectionContainerClass,
+  websitePageFluidContainerClass,
   websitePageCarouselBoxShadow,
 } from "@/lib/website-page-content";
 import {
@@ -223,6 +227,22 @@ const widgetOptions: Array<{
 ];
 
 const sectionColumnCounts = [1, 2, 3, 4, 5, 6];
+const sectionColumnSpans = Array.from({ length: 12 }, (_, index) => 12 - index);
+
+function createBuilderSectionRow() {
+  const row = createWebsitePageBuilderElement("container");
+  const column = createWebsitePageBuilderElement("container");
+
+  row.direction = "row";
+  row.customClass = `row ${websitePageSectionRowClass}`;
+  row.columns = 12;
+  row.customCss = "gap: 16px";
+  column.customClass = "col-span-12";
+  column.customCss = "padding: 0px";
+  row.children = [column];
+
+  return row;
+}
 
 function SectionLayoutPicker({
   onSelect,
@@ -252,38 +272,6 @@ function SectionLayoutPicker({
             {sectionColumnCounts.slice(0, count).map((column) => <span key={column} />)}
           </span>
           <span>{count} {count === 1 ? "column" : "columns"}</span>
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function BlankSectionPicker({
-  onSelect,
-}: {
-  onSelect: (width: "container" | "container-fluid") => void;
-}) {
-  return (
-    <div
-      aria-label="Choose a section container width"
-      className="website-builder-layout-picker website-builder-blank-section-picker"
-      role="group"
-    >
-      {([
-        { width: "container", label: "Container", description: "Centered content" },
-        { width: "container-fluid", label: "Container fluid", description: "Full-width content" },
-      ] as const).map(({ width, label, description }) => (
-        <button
-          aria-label={`Add empty ${label.toLowerCase()} section`}
-          className="website-builder-column-option"
-          key={width}
-          onClick={() => onSelect(width)}
-          type="button"
-        >
-          <span className="website-builder-column-icon" aria-hidden="true">
-            <span />
-          </span>
-          <span>{label}<small>{description}</small></span>
         </button>
       ))}
     </div>
@@ -719,7 +707,8 @@ function resizedColumnWidths(
     (total, current, index) => index === resizedIndex ? total : total + current,
     0,
   );
-  const resizedWidth = Math.min(70, Math.max(10, width));
+  const maxWidth = Math.min(70, 100 - (count - 1) * 5);
+  const resizedWidth = Math.min(maxWidth, Math.max(5, width));
   const remainder = 100 - resizedWidth;
 
   return widths.map((current, index) => index === resizedIndex
@@ -1573,6 +1562,7 @@ function VisualStyleControls({
   supportsLayout,
   canDragResize = true,
   onGridColumnsChange,
+  gridColumnCounts = sectionColumnCounts,
 }: {
   css: string;
   onChange: (css: string) => void;
@@ -1584,6 +1574,7 @@ function VisualStyleControls({
   supportsLayout: boolean;
   canDragResize?: boolean;
   onGridColumnsChange?: (count: number) => void;
+  gridColumnCounts?: number[];
 }) {
   const [styleState, setStyleState] = useState<"normal" | "hover">("normal");
   const isHoverState = styleState === "hover";
@@ -1933,26 +1924,28 @@ function VisualStyleControls({
                 value={Number.parseFloat(value("gap")) || 0}
               />
             </label>
-            <div className="website-builder-grid-picker" aria-label="Grid columns">
-              {sectionColumnCounts.map((count) => (
-                <button
-                  aria-label={`${count} grid columns`}
-                  aria-pressed={value("grid-template-columns") === `repeat(${count}, minmax(0, 1fr))`}
-                  className={value("grid-template-columns") === `repeat(${count}, minmax(0, 1fr))` ? "is-selected" : ""}
-                  key={count}
-                  onClick={() => {
-                    set("grid-template-columns", `repeat(${count}, minmax(0, 1fr))`);
-                    onGridColumnsChange?.(count);
-                  }}
-                  type="button"
-                >
-                  <span style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }}>
-                    {sectionColumnCounts.slice(0, count).map((cell) => <i key={cell} />)}
-                  </span>
-                  {count}
-                </button>
-              ))}
-            </div>
+            {gridColumnCounts.length > 0 && (
+              <div className="website-builder-grid-picker" aria-label="Grid columns">
+                {gridColumnCounts.map((count) => (
+                  <button
+                    aria-label={`${count} grid columns`}
+                    aria-pressed={value("grid-template-columns") === `repeat(${count}, minmax(0, 1fr))`}
+                    className={value("grid-template-columns") === `repeat(${count}, minmax(0, 1fr))` ? "is-selected" : ""}
+                    key={count}
+                    onClick={() => {
+                      set("grid-template-columns", `repeat(${count}, minmax(0, 1fr))`);
+                      onGridColumnsChange?.(count);
+                    }}
+                    type="button"
+                  >
+                    <span style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }}>
+                      {gridColumnCounts.slice(0, count).map((cell) => <i key={cell} />)}
+                    </span>
+                    {count}
+                  </button>
+                ))}
+              </div>
+            )}
           </>
         )}
         <div className="website-builder-control-row">
@@ -2471,7 +2464,6 @@ export default function WebsitePageBuilderPage({
   const [carouselPreviewSlideIndex, setCarouselPreviewSlideIndex] = useState(0);
   const [carouselDesignTarget, setCarouselDesignTarget] =
     useState<WebsitePageCarouselDesignTarget>("textBox");
-  const [isSectionPickerOpen, setIsSectionPickerOpen] = useState(false);
   const [addingToContainerId, setAddingToContainerId] = useState<string | null>(null);
   const [libraryPreviewElements] = useState(() => ({
     hero: createLibraryPreview("hero"),
@@ -2584,6 +2576,25 @@ export default function WebsitePageBuilderPage({
     selectedElement &&
     findBuilderElementParentId(elements, selectedElement.id) === null,
   );
+  const selectedElementParentId = selectedElement
+    ? findBuilderElementParentId(elements, selectedElement.id)
+    : undefined;
+  const selectedElementParent = selectedElementParentId
+    ? findWebsitePageBuilderElement(elements, selectedElementParentId)
+    : null;
+  const selectedElementIsSectionContainer = Boolean(
+    selectedElement?.type === "container" &&
+    selectedElementParent?.customClass.split(/\s+/).includes(websitePageSectionRootClass),
+  );
+  const selectedElementIsSectionRow = Boolean(
+    selectedElement?.customClass.split(/\s+/).includes(websitePageSectionRowClass),
+  );
+  const selectedElementIsSectionGridColumn = Boolean(
+    selectedElementParent?.customClass.split(/\s+/).includes(websitePageSectionRowClass),
+  );
+  const selectedElementColumnSpan = Number(
+    /\bcol-span-(\d{1,2})\b/.exec(selectedElement?.customClass ?? "")?.[1] ?? 12,
+  );
   const activeCarouselSlideEditorIndex =
     selectedElement?.type === "carousel" && selectedElement.carouselSlides.length > 0
       ? Math.min(carouselPreviewSlideIndex, selectedElement.carouselSlides.length - 1)
@@ -2612,7 +2623,7 @@ export default function WebsitePageBuilderPage({
   const selectedContainerGridTemplate = selectedElement
     ? getSectionCssValue(selectedElementResolvedCss, "grid-template-columns")
     : "";
-  const selectedContainerRepeat = /repeat\(\s*([1-6])\s*,/i.exec(selectedContainerGridTemplate);
+  const selectedContainerRepeat = /repeat\(\s*((?:[1-9]|1[0-2]))\s*,/i.exec(selectedContainerGridTemplate);
   const selectedContainerPercentages = selectedContainerGridTemplate
     .split(/\s+/)
     .filter((value) => /^\d+(?:\.\d+)?%$/.test(value))
@@ -2625,10 +2636,11 @@ export default function WebsitePageBuilderPage({
         : (selectedContainerGridTemplate.match(/minmax\(0,\s*1fr\)/gi)?.length ??
           selectedElement.columns)
     : 1;
-  const selectedContainerDirection = selectedElement?.type === "container" &&
-    selectedContainerGridTemplate
-    ? selectedContainerColumns > 1 ? "row" : "column"
-    : selectedElement?.direction ?? "column";
+  const selectedContainerDirection = selectedElementIsSectionRow
+    ? selectedElement?.direction ?? "row"
+    : selectedElement?.type === "container" && selectedContainerGridTemplate
+      ? selectedContainerColumns > 1 ? "row" : "column"
+      : selectedElement?.direction ?? "column";
   const selectedContainerWidths = selectedElement?.type === "container"
     ? selectedContainerPercentages.length === selectedContainerColumns
       ? selectedContainerPercentages
@@ -3077,27 +3089,97 @@ export default function WebsitePageBuilderPage({
     );
     const firstColumnId = element.children[0]?.children[0]?.id;
     selectBuilderElement(type === "columns" ? firstColumnId ?? element.id : element.id);
-    setIsSectionPickerOpen(false);
     markChanged();
   }
 
-  function addBlankSection(width: "container" | "container-fluid") {
-    const element = createWebsitePageBuilderElement("container");
-    element.columns = 1;
-    element.direction = "column";
-    element.customCss = "padding: 10px";
-    if (width === "container-fluid") {
-      element.customClass = "website-page-container-fluid";
-    }
+  function addBlankSection() {
+    const section = createWebsitePageBuilderElement("container");
+    const content = createWebsitePageBuilderElement("container");
+    const row = createBuilderSectionRow();
 
-    if (elementCount >= 500) {
+    section.customClass = `section ${websitePageSectionRootClass}`;
+    section.customCss = "width: 100%;\nmargin: 0px;\npadding: 10px;\nbackground-color: transparent";
+    content.customClass = `container ${websitePageSectionContainerClass}`;
+    content.customCss = "gap: 16px";
+    content.children = [row];
+    section.children = [content];
+
+    if (elementCount + 4 > 500) {
       setError("This page cannot contain more than 500 elements.");
       return;
     }
 
-    setElements((current) => [...current, element]);
-    selectBuilderElement(element.id);
-    setIsSectionPickerOpen(false);
+    setElements((current) => [...current, section]);
+    selectBuilderElement(content.id);
+    markChanged();
+  }
+
+  function addBuilderSectionRow(containerId: string) {
+    const parent = findWebsitePageBuilderElement(elements, containerId);
+    if (
+      !parent ||
+      parent.type !== "container" ||
+      !parent.customClass.split(/\s+/).includes(websitePageSectionContainerClass)
+    ) {
+      setError("Select a section container before adding a row.");
+      return;
+    }
+    if (parent.children.length >= 100) {
+      setError("A section container cannot contain more than 100 elements.");
+      return;
+    }
+    const row = createBuilderSectionRow();
+    const parentDepth = getBuilderElementDepth(elements, parent.id);
+    if (
+      parentDepth === null ||
+      parentDepth + 1 + getBuilderElementHeight(row) > 16
+    ) {
+      setError("Elements can be nested no more than 16 levels deep.");
+      return;
+    }
+    if (elementCount + 2 > 500) {
+      setError("This page cannot contain more than 500 elements.");
+      return;
+    }
+
+    setElements((current) =>
+      insertWebsitePageBuilderElement(current, parent.id, row, parent.children.length),
+    );
+    selectBuilderElement(row.id);
+    markChanged();
+  }
+
+  function addBuilderSectionColumn(rowId: string) {
+    const row = findWebsitePageBuilderElement(elements, rowId);
+    if (
+      !row ||
+      row.type !== "container" ||
+      !row.customClass.split(/\s+/).includes(websitePageSectionRowClass)
+    ) {
+      setError("Select a section row before adding a column.");
+      return;
+    }
+    if (row.children.length >= 100) {
+      setError("A row cannot contain more than 100 elements.");
+      return;
+    }
+    const parentDepth = getBuilderElementDepth(elements, row.id);
+    if (parentDepth === null || parentDepth + 1 > 16) {
+      setError("Elements can be nested no more than 16 levels deep.");
+      return;
+    }
+    if (elementCount >= 500) {
+      setError("This page cannot contain more than 500 elements.");
+      return;
+    }
+    const column = createWebsitePageBuilderElement("container");
+    column.customClass = "col-span-12";
+    column.customCss = "padding: 0px";
+
+    setElements((current) =>
+      insertWebsitePageBuilderElement(current, row.id, column, row.children.length),
+    );
+    selectBuilderElement(column.id);
     markChanged();
   }
 
@@ -4537,6 +4619,29 @@ export default function WebsitePageBuilderPage({
                   <p className="website-seo-provider-note">
                     AI field suggestions send website and page context to Google Gemini.
                   </p>
+                  {selectedElementIsSectionGridColumn && (
+                    <label>
+                      Column span
+                      <select
+                        onChange={(event) => {
+                          const classes = selectedElement.customClass
+                            .split(/\s+/)
+                            .filter((name) => name && !/^col-span-\d{1,2}$/.test(name));
+                          classes.push(`col-span-${event.target.value}`);
+                          updateElement(selectedElement.id, { customClass: classes.join(" ") });
+                        }}
+                        value={sectionColumnSpans.includes(selectedElementColumnSpan)
+                          ? selectedElementColumnSpan
+                          : 12}
+                      >
+                        {sectionColumnSpans.map((span) => (
+                          <option key={span} value={span}>
+                            {span === 12 ? "Full width (12)" : `Span ${span}`}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                   {(selectedElement.type === "heading" || selectedElement.type === "features") && (
                     <label>
                       Heading
@@ -5171,55 +5276,80 @@ export default function WebsitePageBuilderPage({
                   )}
                   {selectedElement.type === "container" && (
                     <>
-                      {findBuilderElementParentId(elements, selectedElement.id) === null && (
+                      {selectedElementIsSectionContainer && (
+                        <>
+                          <label>
+                            Section width
+                            <select
+                              onChange={(event) => {
+                                const classes = selectedElement.customClass
+                                  .split(/\s+/)
+                                  .filter((name) => name && name !== websitePageFluidContainerClass);
+                                if (event.target.value === "container-fluid") {
+                                  classes.push(websitePageFluidContainerClass);
+                                }
+                                updateElement(selectedElement.id, { customClass: classes.join(" ") });
+                              }}
+                              value={selectedElement.customClass
+                                .split(/\s+/)
+                                .includes(websitePageFluidContainerClass)
+                                ? "container-fluid"
+                                : "container"}
+                            >
+                              <option value="container">Container</option>
+                              <option value="container-fluid">Container fluid</option>
+                            </select>
+                          </label>
+                          <button
+                            className="secondary-button"
+                            onClick={() => addBuilderSectionRow(selectedElement.id)}
+                            type="button"
+                          >
+                            <Plus size={14} /> Add row
+                          </button>
+                        </>
+                      )}
+                      {!selectedElementIsSectionRow && (
                         <label>
-                          Section width
+                          Direction
                           <select
                             onChange={(event) => {
-                              const classes = selectedElement.customClass
-                                .split(/\s+/)
-                                .filter((name) => name && name !== "website-page-container-fluid");
-                              if (event.target.value === "container-fluid") {
-                                classes.push("website-page-container-fluid");
+                              if (event.target.value === "row" || event.target.value === "column") {
+                                if (canvasViewport === "desktop") {
+                                  updateElement(selectedElement.id, { direction: event.target.value });
+                                } else {
+                                  updateResponsiveCssProperty(
+                                    selectedElement.id,
+                                    "grid-template-columns",
+                                    event.target.value === "row"
+                                      ? `repeat(${selectedContainerColumns}, minmax(0, 1fr))`
+                                      : "minmax(0, 1fr)",
+                                  );
+                                }
                               }
-                              updateElement(selectedElement.id, { customClass: classes.join(" ") });
                             }}
-                            value={selectedElement.customClass
-                              .split(/\s+/)
-                              .includes("website-page-container-fluid")
-                              ? "container-fluid"
-                              : "container"}
+                            value={selectedContainerDirection}
                           >
-                            <option value="container">Container</option>
-                            <option value="container-fluid">Container fluid</option>
+                            <option value="column">Vertical</option>
+                            <option value="row">Horizontal</option>
                           </select>
                         </label>
                       )}
-                      <label>
-                        Direction
-                        <select
-                          onChange={(event) => {
-                            if (event.target.value === "row" || event.target.value === "column") {
-                              if (canvasViewport === "desktop") {
-                                updateElement(selectedElement.id, { direction: event.target.value });
-                              } else {
-                                updateResponsiveCssProperty(
-                                  selectedElement.id,
-                                  "grid-template-columns",
-                                  event.target.value === "row"
-                                    ? `repeat(${selectedContainerColumns}, minmax(0, 1fr))`
-                                    : "minmax(0, 1fr)",
-                                );
-                              }
-                            }
-                          }}
-                          value={selectedContainerDirection}
-                        >
-                          <option value="column">Vertical</option>
-                          <option value="row">Horizontal</option>
-                        </select>
-                      </label>
-                      {selectedContainerDirection === "row" && (
+                      {selectedElementIsSectionRow && (
+                        <>
+                          <p className="website-builder-field-hint">
+                            Fixed 12-column grid. Select a child column to choose its span.
+                          </p>
+                          <button
+                            className="secondary-button"
+                            onClick={() => addBuilderSectionColumn(selectedElement.id)}
+                            type="button"
+                          >
+                            <Plus size={14} /> Add column
+                          </button>
+                        </>
+                      )}
+                      {selectedContainerDirection === "row" && !selectedElementIsSectionRow && (
                         <>
                           <label>
                             Columns
@@ -5250,12 +5380,18 @@ export default function WebsitePageBuilderPage({
                             <legend>Column widths</legend>
                             {Array.from({ length: selectedContainerColumns }, (_, index) => {
                               const widths = selectedContainerWidths;
+                              const maxWidth = selectedContainerColumns === 1
+                                ? 100
+                                : Math.min(
+                                    70,
+                                    100 - (selectedContainerColumns - 1) * 5,
+                                  );
                               return (
                                 <label key={index}>
                                   Column {index + 1} ({Math.round(widths[index])}%)
                                   <input
-                                    max={70}
-                                    min={10}
+                                    max={maxWidth}
+                                    min={5}
                                     onChange={(event) => {
                                       const nextWidths = resizedColumnWidths(
                                         widths,
@@ -5309,6 +5445,7 @@ export default function WebsitePageBuilderPage({
                           updateElement(selectedElement.id, { columns, columnWidths: [] });
                         }
                       }}
+                      gridColumnCounts={selectedElementIsSectionRow ? [] : sectionColumnCounts}
                       supportsLayout={
                         selectedElement.type === "container" ||
                         selectedElement.type === "htmlElement"
@@ -5614,17 +5751,12 @@ export default function WebsitePageBuilderPage({
                 <p>Add an element or drag one onto the canvas to start building.</p>
                 <div className="website-builder-add-section-controls is-empty">
                   <button
-                    aria-controls="website-builder-section-layout-picker"
-                    aria-expanded={isSectionPickerOpen}
                     className="secondary-button"
-                    onClick={() => setIsSectionPickerOpen((isOpen) => !isOpen)}
+                    onClick={addBlankSection}
                     type="button"
                   >
                     <Plus size={15} /> Add your first section
                   </button>
-                  {isSectionPickerOpen && (
-                    <BlankSectionPicker onSelect={addBlankSection} />
-                  )}
                 </div>
                 <WebsitePageCustomCodePreview customCode={customCode} />
               </div>
@@ -5697,17 +5829,12 @@ export default function WebsitePageBuilderPage({
                 <WebsitePageCustomCodePreview customCode={customCode} />
                 <div className="website-builder-add-section-controls">
                   <button
-                    aria-controls="website-builder-section-layout-picker"
-                    aria-expanded={isSectionPickerOpen}
                     className="website-builder-add-section"
-                    onClick={() => setIsSectionPickerOpen((isOpen) => !isOpen)}
+                    onClick={addBlankSection}
                     type="button"
                   >
                     <Plus size={15} /> Add section
                   </button>
-                  {isSectionPickerOpen && (
-                    <BlankSectionPicker onSelect={addBlankSection} />
-                  )}
                 </div>
               </div>
             )}

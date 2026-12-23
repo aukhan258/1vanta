@@ -18,6 +18,11 @@ import {
   type WebsitePageCarouselTextBoxDesign,
   type WebsitePageSection,
   websitePageCarouselBoxShadow,
+  websitePageFluidContainerClass,
+  websitePageSectionRootClass,
+  websitePageSectionColumnClass,
+  websitePageSectionContainerClass,
+  websitePageSectionRowClass,
 } from "@/lib/website-page-content";
 
 export function WebsitePageCustomCodePreview({
@@ -554,6 +559,7 @@ function EmptyColumnAiSuggestion({
       ) : !hasRequested ? (
         <button
           className="website-builder-column-ai-request"
+          hidden
           onClick={requestSuggestion}
           type="button"
         >
@@ -623,6 +629,7 @@ function WebsitePageBuilderElementContent({
     "website-content-element",
     `website-content-element-${element.type}`,
     isMainSection ? "is-main-section" : "",
+    isColumn ? `col ${websitePageSectionColumnClass}` : "",
     element.customClass,
     element.type === "text" && element.backgroundImageUrl
       ? "website-content-element-feature-item"
@@ -1013,21 +1020,34 @@ function WebsitePageBuilderElementContent({
       : style.gridTemplateColumns ?? (element.direction !== "row"
         ? "minmax(0, 1fr)"
         : `repeat(${element.columns}, minmax(0, 1fr))`);
-    const useContainedSectionContent = isMainSection && !editing;
+    const isBuilderSection = element.customClass
+      .split(/\s+/)
+      .includes(websitePageSectionRootClass);
+    const isBuilderSectionRow = element.customClass
+      .split(/\s+/)
+      .includes(websitePageSectionRowClass);
+    const isBuilderSectionContainer = element.customClass
+      .split(/\s+/)
+      .includes(websitePageSectionContainerClass);
+    const rowGridTemplate = isBuilderSectionRow
+      ? "repeat(12, minmax(0, 1fr))"
+      : containerGridTemplate;
+    const useContainedSectionContent = isMainSection && !editing && !isBuilderSection;
     const isFluidSection = element.customClass
       .split(/\s+/)
-      .includes("website-page-container-fluid");
+      .includes(websitePageFluidContainerClass);
     const containerStyle: CSSProperties & { "--builder-columns"?: string } = {
       ...style,
       ...(element.direction === "row"
-        ? { "--builder-columns": String(containerGridTemplate) }
+        ? { "--builder-columns": String(rowGridTemplate) }
         : {}),
       gridTemplateColumns: "minmax(0, 1fr)",
       ...(useContainedSectionContent ? { width: "100%", maxWidth: "none" } : {}),
     };
     const contentStyle: CSSProperties = {
       boxSizing: "border-box",
-      display: "grid",
+      display: isBuilderSectionContainer ? "flex" : "grid",
+      ...(isBuilderSectionContainer ? { flexDirection: "column" } : {}),
       width: "100%",
       ...(useContainedSectionContent
         ? {
@@ -1035,11 +1055,11 @@ function WebsitePageBuilderElementContent({
             marginInline: isFluidSection ? 0 : "auto",
           }
         : {}),
-      gap: style.gap ?? 0,
+      gap: isBuilderSectionRow || isBuilderSectionContainer ? 16 : style.gap ?? 0,
       alignItems: style.alignItems,
       justifyItems: style.justifyItems,
       gridAutoFlow: style.gridAutoFlow,
-      gridTemplateColumns: containerGridTemplate,
+      gridTemplateColumns: rowGridTemplate,
     };
 
     return (
@@ -1061,7 +1081,7 @@ function WebsitePageBuilderElementContent({
             <WebsitePageBuilderElementView
               element={child}
               editing={editing}
-              isColumn={element.direction === "row"}
+              isColumn={isBuilderSectionRow && element.direction === "row"}
               isMainSection={false}
               key={child.id}
               onAddToContainer={onAddToContainer}
@@ -1096,7 +1116,7 @@ function WebsitePageBuilderElementContent({
             </>
           ) : null}
         </div>
-        {editing && onAddToContainer && (
+        {editing && onAddToContainer && selectedElementId === element.id && (
           <button
             aria-label="Add an element inside this container"
             className="website-content-container-add"

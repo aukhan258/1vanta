@@ -50,7 +50,11 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
   const currentWebsiteId =
     websiteRoute?.[1] && websiteRoute[1] !== "new" ? websiteRoute[1] : undefined;
   const [dnsManagementWebsiteId, setDnsManagementWebsiteId] = useState<string | null>(null);
+  const [activeDomainWebsiteId, setActiveDomainWebsiteId] = useState<string | null>(null);
   const [customDomainWebsiteId, setCustomDomainWebsiteId] = useState<string | null>(null);
+  const hasActiveWebsiteDomain = Boolean(
+    currentWebsiteId && activeDomainWebsiteId === currentWebsiteId,
+  );
   const hasCustomDomain = Boolean(
     currentWebsiteId && customDomainWebsiteId === currentWebsiteId,
   );
@@ -114,13 +118,17 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
       active = false;
     };
 
-    function refreshWebsiteDomainAccess() {
+    function refreshLegacyDnsAccess(activeDomainExists = false) {
       void getWebsiteDomain(websiteId)
         .then(({ connection }) => {
           if (active) {
+            const isActive = ["active", "connected"].includes(connection.connection_status);
+            if (isActive || !activeDomainExists) {
+              setActiveDomainWebsiteId(isActive ? websiteId : null);
+            }
             setDnsManagementWebsiteId(
               connection.method === "NAMESERVER" &&
-                connection.connection_status === "connected"
+                isActive
                 ? websiteId
                 : null,
             );
@@ -129,19 +137,38 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
         .catch((error: unknown) => {
           if (active) {
             setDnsManagementWebsiteId(null);
+            if (!activeDomainExists) setActiveDomainWebsiteId(null);
             console.error("Could not check website DNS management access.", error);
           }
         });
+    }
+
+    function refreshWebsiteDomainAccess() {
       void getWebsiteDomains(websiteId)
         .then((domains) => {
-          if (active) {
-            setCustomDomainWebsiteId(domains.domains.length > 0 ? websiteId : null);
+          if (!active) return;
+          setCustomDomainWebsiteId(domains.domains.length > 0 ? websiteId : null);
+          const hasActiveDomain = domains.domains.some((domain) =>
+            ["active", "connected"].includes(domain.connection_status),
+          );
+          setActiveDomainWebsiteId(hasActiveDomain ? websiteId : null);
+          const primaryDomain = domains.domains.find((domain) => domain.is_primary);
+          if (primaryDomain) {
+            setDnsManagementWebsiteId(
+              primaryDomain.method === "NAMESERVER" &&
+                ["active", "connected"].includes(primaryDomain.connection_status)
+                ? websiteId
+                : null,
+            );
+            return;
           }
+          refreshLegacyDnsAccess(hasActiveDomain);
         })
         .catch((error: unknown) => {
           if (active) {
             setCustomDomainWebsiteId(null);
             console.error("Could not check website custom domain access.", error);
+            refreshLegacyDnsAccess();
           }
         });
     }
@@ -310,15 +337,26 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
                   <Map size={18} /><span>Sitemap</span>
                 </button>
               )}
-              {canManageWebsiteDns && (
-                <Link
-                  aria-current={websiteTool === "dns" ? "page" : undefined}
-                  className={`nav-link${websiteTool === "dns" ? " nav-link-active" : ""}`}
-                  href={`${websiteBasePath}/dns`}
-                  onClick={() => setMobileNavOpen(false)}
-                >
-                  <Network size={18} /><span>DNS</span>
-                </Link>
+              {hasActiveWebsiteDomain && (
+                canManageWebsiteDns ? (
+                  <Link
+                    aria-current={websiteTool === "dns" ? "page" : undefined}
+                    className={`nav-link${websiteTool === "dns" ? " nav-link-active" : ""}`}
+                    href={`${websiteBasePath}/dns`}
+                    onClick={() => setMobileNavOpen(false)}
+                  >
+                    <Network size={18} /><span>DNS</span>
+                  </Link>
+                ) : (
+                  <button
+                    className="nav-link nav-link-disabled"
+                    disabled
+                    title="DNS management requires an active domain using Cloudflare nameservers"
+                    type="button"
+                  >
+                    <Network size={18} /><span>DNS</span>
+                  </button>
+                )
               )}
               {hasCustomDomain ? (
                 <Link

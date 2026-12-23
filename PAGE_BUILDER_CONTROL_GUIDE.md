@@ -55,8 +55,8 @@ The page-level code editor has **HTML**, **CSS**, and **JavaScript** fields. HTM
 - **Element selection** opens that element’s settings in the right inspector.
 - The subtle dotted canvas grid and selected-element boundary/size label are visual editor aids; they are not saved to the page or shown on the published website.
 - **Move and resize handles** let you reposition or resize eligible selected elements with the mouse. Alignment guides appear when an edge or center snaps to the canvas or another element. The values are saved as CSS styles for the active viewport.
-- **Add section** inserts a blank section with 10px padding. Choose a centered **Container** or full-width **Container fluid**; use the selected section's **Direction** and **Columns** settings to arrange content vertically or as a row.
-- Empty columns remain blank. Choose **Suggest a design** to request an optional AI-generated preview; **Accept** adds it, while **Decline** leaves the column empty.
+- **Add section** inserts a full-width, transparent section with 0px margin and 10px padding. It contains a centered, 1200px **Container** by default (or **Container fluid** when changed in its Settings). Use **Add row** on the container; every new 12-track row starts with one full-width column. Use **Add column** on a row to add columns, then select each column to set its span from 1 to 12. Rows have a 16px gap and columns stack on screens at or below 768px.
+- Empty columns remain blank; their **Add inside** control appears only when the column is selected.
 
 ## 4. Inspector modes and tabs
 
@@ -130,7 +130,7 @@ Shown for containers and general HTML elements:
 - **Section width:** A top-level container can use a centered fixed-width Container or a full-width Container fluid.
 - **Children vertical alignment:** Start, Center, End, or Stretch.
 - **Gap:** spacing between children, from 0px to 64px.
-- **Grid columns:** choose one through six equal columns.
+- **Grid columns:** choose one through six equal columns for regular containers. Section rows are fixed at 12 tracks; select one of their columns to choose a span from 1 to 12.
 - **Horizontal alignment:** Auto, Left, Center, Right, or Stretch.
 - **This element vertical alignment:** Auto, Start, Center, End, Stretch, or Baseline.
 - **Overflow:** Visible, Hidden, Clip, Scroll, or Auto.
@@ -177,7 +177,7 @@ For legacy section content, Advanced also includes **Interaction** (None or Reve
 | **Text editor** | Text body. |
 | **Image** | Image URL, **Choose from media**, and image description (alt text). |
 | **Features** | Heading, intro text, newline-separated feature items, and an optional background image for each feature box. |
-| **Container** | Direction (Vertical or Horizontal). Horizontal containers also expose column count (1–6) and adjustable column widths. Child widgets are added with **Add inside** or by dropping them into the container. |
+| **Container** | Direction (Vertical or Horizontal). Regular horizontal containers also expose column count (1–6) and adjustable column widths. Section containers expose **Add row**; each special 12-track row exposes **Add column**, and its child columns expose a span selector from 1–12. Child widgets are added with **Add inside** or by dropping them into the container. |
 | **Button** | Button text and destination URL. |
 | **Anchor / Link** | Link text and destination URL; a site path such as `/page` or an external URL can be used. |
 | **Video** | Video URL. |

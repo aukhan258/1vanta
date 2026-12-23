@@ -280,6 +280,12 @@ const defaultCustomCode: WebsitePageBuilderCustomCode = {
   javascript: "",
 };
 
+export const websitePageSectionRootClass = "website-page-builder-section";
+export const websitePageSectionRowClass = "website-page-builder-row";
+export const websitePageSectionContainerClass = "website-page-builder-container";
+export const websitePageSectionColumnClass = "website-page-builder-column";
+export const websitePageFluidContainerClass = "website-page-container-fluid";
+
 function isBuilderElementType(value: unknown): value is WebsitePageBuilderElementType {
   return typeof value === "string" &&
     builderElementTypes.some((type) => type === value);
@@ -880,8 +886,8 @@ export function parseWebsitePageSectionCss(css: string): {
         break;
       case "grid-template-columns":
         if (
-          /^(?:repeat\(\s*[1-6]\s*,\s*minmax\(0\s*,\s*1fr\)\s*\)|(?:minmax\(0,\s*1fr\)\s*){1,6})$/i.test(value) ||
-          value.split(/\s+/).length <= 6 &&
+          /^(?:repeat\(\s*(?:[1-9]|1[0-2])\s*,\s*minmax\(0\s*,\s*1fr\)\s*\)|(?:minmax\(0,\s*1fr\)\s*){1,12})$/i.test(value) ||
+          value.split(/\s+/).length <= 12 &&
             value.split(/\s+/).every((column) =>
               /^(?:\d+(?:\.\d+)?|\.\d+)%$/.test(column) &&
               Number.parseFloat(column) > 0 &&
@@ -1011,10 +1017,10 @@ function normalizeBuilderElement(
     typeof value.columns !== "number" ||
     !Number.isInteger(value.columns) ||
     value.columns < 1 ||
-    value.columns > 6 ||
+    value.columns > 12 ||
     (value.columnWidths !== undefined &&
       (!Array.isArray(value.columnWidths) ||
-        value.columnWidths.length > 6 ||
+        value.columnWidths.length > 12 ||
         value.columnWidths.some((width) =>
           typeof width !== "number" || !Number.isFinite(width) || width < 5 || width > 100,
         ))) ||
