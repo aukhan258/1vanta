@@ -452,10 +452,11 @@ function EmptyColumnAiSuggestion({
   ) => void;
 }) {
   const [suggestion, setSuggestion] = useState<WebsitePageColumnDesignSuggestion | null>(null);
-  const [isGenerating, setIsGenerating] = useState(true);
+  const [isGenerating, setIsGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isDeclined, setIsDeclined] = useState(false);
   const [generationAttempt, setGenerationAttempt] = useState(0);
+  const [hasRequested, setHasRequested] = useState(false);
   const generateRef = useRef(onGenerate);
   const requestRef = useRef<Promise<WebsitePageColumnDesignSuggestion> | null>(null);
 
@@ -464,6 +465,7 @@ function EmptyColumnAiSuggestion({
   }, [onGenerate]);
 
   useEffect(() => {
+    if (!hasRequested) return;
     let active = true;
     if (!requestRef.current) requestRef.current = generateRef.current(elementId);
     requestRef.current
@@ -486,14 +488,20 @@ function EmptyColumnAiSuggestion({
     return () => {
       active = false;
     };
-  }, [elementId, generationAttempt]);
+  }, [elementId, generationAttempt, hasRequested]);
 
   function retryGeneration() {
     requestRef.current = null;
     setSuggestion(null);
     setError(null);
     setIsGenerating(true);
+    setHasRequested(true);
     setGenerationAttempt((attempt) => attempt + 1);
+  }
+
+  function requestSuggestion() {
+    setIsGenerating(true);
+    setHasRequested(true);
   }
 
   function declineSuggestion() {
@@ -543,6 +551,14 @@ function EmptyColumnAiSuggestion({
           <i />
           <i />
         </div>
+      ) : !hasRequested ? (
+        <button
+          className="website-builder-column-ai-request"
+          onClick={requestSuggestion}
+          type="button"
+        >
+          Suggest a design
+        </button>
       ) : (
         error && (
           <>
@@ -998,6 +1014,9 @@ function WebsitePageBuilderElementContent({
         ? "minmax(0, 1fr)"
         : `repeat(${element.columns}, minmax(0, 1fr))`);
     const useContainedSectionContent = isMainSection && !editing;
+    const isFluidSection = element.customClass
+      .split(/\s+/)
+      .includes("website-page-container-fluid");
     const containerStyle: CSSProperties & { "--builder-columns"?: string } = {
       ...style,
       ...(element.direction === "row"
@@ -1011,7 +1030,10 @@ function WebsitePageBuilderElementContent({
       display: "grid",
       width: "100%",
       ...(useContainedSectionContent
-        ? { maxWidth: 1120, marginInline: "auto" }
+        ? {
+            maxWidth: isFluidSection ? "none" : 1120,
+            marginInline: isFluidSection ? 0 : "auto",
+          }
         : {}),
       gap: style.gap ?? 0,
       alignItems: style.alignItems,

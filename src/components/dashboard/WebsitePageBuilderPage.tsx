@@ -258,6 +258,38 @@ function SectionLayoutPicker({
   );
 }
 
+function BlankSectionPicker({
+  onSelect,
+}: {
+  onSelect: (width: "container" | "container-fluid") => void;
+}) {
+  return (
+    <div
+      aria-label="Choose a section container width"
+      className="website-builder-layout-picker website-builder-blank-section-picker"
+      role="group"
+    >
+      {([
+        { width: "container", label: "Container", description: "Centered content" },
+        { width: "container-fluid", label: "Container fluid", description: "Full-width content" },
+      ] as const).map(({ width, label, description }) => (
+        <button
+          aria-label={`Add empty ${label.toLowerCase()} section`}
+          className="website-builder-column-option"
+          key={width}
+          onClick={() => onSelect(width)}
+          type="button"
+        >
+          <span className="website-builder-column-icon" aria-hidden="true">
+            <span />
+          </span>
+          <span>{label}<small>{description}</small></span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function sectionLabel(type: WebsitePageSectionType) {
   if (type === "columns") return "Columns";
   return sectionOptions.find((option) => option.type === type)?.label ?? "Section";
@@ -3049,6 +3081,26 @@ export default function WebsitePageBuilderPage({
     markChanged();
   }
 
+  function addBlankSection(width: "container" | "container-fluid") {
+    const element = createWebsitePageBuilderElement("container");
+    element.columns = 1;
+    element.direction = "column";
+    element.customCss = "padding: 10px";
+    if (width === "container-fluid") {
+      element.customClass = "website-page-container-fluid";
+    }
+
+    if (elementCount >= 500) {
+      setError("This page cannot contain more than 500 elements.");
+      return;
+    }
+
+    setElements((current) => [...current, element]);
+    selectBuilderElement(element.id);
+    setIsSectionPickerOpen(false);
+    markChanged();
+  }
+
   function addWidget(
     type: Exclude<WebsitePageBuilderElementType, "legacySection">,
     parentId: string | null = null,
@@ -5119,6 +5171,30 @@ export default function WebsitePageBuilderPage({
                   )}
                   {selectedElement.type === "container" && (
                     <>
+                      {findBuilderElementParentId(elements, selectedElement.id) === null && (
+                        <label>
+                          Section width
+                          <select
+                            onChange={(event) => {
+                              const classes = selectedElement.customClass
+                                .split(/\s+/)
+                                .filter((name) => name && name !== "website-page-container-fluid");
+                              if (event.target.value === "container-fluid") {
+                                classes.push("website-page-container-fluid");
+                              }
+                              updateElement(selectedElement.id, { customClass: classes.join(" ") });
+                            }}
+                            value={selectedElement.customClass
+                              .split(/\s+/)
+                              .includes("website-page-container-fluid")
+                              ? "container-fluid"
+                              : "container"}
+                          >
+                            <option value="container">Container</option>
+                            <option value="container-fluid">Container fluid</option>
+                          </select>
+                        </label>
+                      )}
                       <label>
                         Direction
                         <select
@@ -5547,7 +5623,7 @@ export default function WebsitePageBuilderPage({
                     <Plus size={15} /> Add your first section
                   </button>
                   {isSectionPickerOpen && (
-                    <SectionLayoutPicker onSelect={(count) => addSection("columns", count)} />
+                    <BlankSectionPicker onSelect={addBlankSection} />
                   )}
                 </div>
                 <WebsitePageCustomCodePreview customCode={customCode} />
@@ -5630,7 +5706,7 @@ export default function WebsitePageBuilderPage({
                     <Plus size={15} /> Add section
                   </button>
                   {isSectionPickerOpen && (
-                    <SectionLayoutPicker onSelect={(count) => addSection("columns", count)} />
+                    <BlankSectionPicker onSelect={addBlankSection} />
                   )}
                 </div>
               </div>

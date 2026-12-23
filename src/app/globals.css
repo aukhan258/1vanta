@@ -2036,6 +2036,12 @@ input:focus-visible {
 .website-builder-column-option:hover { border-color: #9dcab5; background: #f7fbf8; color: var(--teal); }
 .website-builder-column-icon { display: grid; width: 43px; height: 19px; gap: 2px; }
 .website-builder-column-icon > span { min-width: 0; border: 1px solid #91b6a4; border-radius: 2px; background: #edf5f0; }
+.website-builder-layout-picker.website-builder-blank-section-picker { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.website-builder-blank-section-picker .website-builder-column-option { min-height: 64px; font-size: 10px; }
+.website-builder-blank-section-picker .website-builder-column-option > span:last-child { display: grid; gap: 2px; }
+.website-builder-blank-section-picker small { color: #8a9990; font-size: 8px; font-weight: 400; }
+.website-builder-column-ai-request { min-height: 25px; border: 1px dashed #cfe4dc; border-radius: 5px; padding: 0 8px; background: #fff; color: #6f8177; cursor: pointer; font: inherit; font-size: 8px; }
+.website-builder-column-ai-request:hover { border-color: #9dcab5; background: #f7fbf8; color: var(--teal); }
 .website-builder-element-list, .website-builder-layer-list { display: grid; gap: 6px; }
 .website-builder-element { display: grid; grid-template-columns: 32px minmax(0, 1fr) 15px; min-height: 54px; align-items: center; gap: 8px; border: 1px solid #e8eeeb; border-radius: 8px; padding: 7px 8px; background: #fff; color: #89978f; cursor: pointer; text-align: left; }
 .website-builder-element:hover { border-color: #b7d5c9; background: #f8fbf9; color: var(--teal); }

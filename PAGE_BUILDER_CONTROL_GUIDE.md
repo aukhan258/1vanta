@@ -55,8 +55,8 @@ The page-level code editor has **HTML**, **CSS**, and **JavaScript** fields. HTM
 - **Element selection** opens that element’s settings in the right inspector.
 - The subtle dotted canvas grid and selected-element boundary/size label are visual editor aids; they are not saved to the page or shown on the published website.
 - **Move and resize handles** let you reposition or resize eligible selected elements with the mouse. Alignment guides appear when an edge or center snaps to the canvas or another element. The values are saved as CSS styles for the active viewport.
-- **Add section** inserts a column layout from the canvas.
-- Empty columns automatically show a light AI-generated section preview. Suggestions use the website details, page title/path, topics, and existing page content to create a complementary design. A suggestion in the page's first section is a hero with only a centered H1 and paragraph; its image or selected theme's primary color is applied to the section, not the column. **Accept** adds the editable section to the column; **Decline** dismisses the preview without changing the page.
+- **Add section** inserts a blank section with 10px padding. Choose a centered **Container** or full-width **Container fluid**; use the selected section's **Direction** and **Columns** settings to arrange content vertically or as a row.
+- Empty columns remain blank. Choose **Suggest a design** to request an optional AI-generated preview; **Accept** adds it, while **Decline** leaves the column empty.
 
 ## 4. Inspector modes and tabs
 
@@ -127,6 +127,7 @@ Shown for containers and general HTML elements:
 
 - **Display:** Block, Flex, Grid, or Hidden.
 - **Direction:** Horizontal or Vertical.
+- **Section width:** A top-level container can use a centered fixed-width Container or a full-width Container fluid.
 - **Children vertical alignment:** Start, Center, End, or Stretch.
 - **Gap:** spacing between children, from 0px to 64px.
 - **Grid columns:** choose one through six equal columns.
