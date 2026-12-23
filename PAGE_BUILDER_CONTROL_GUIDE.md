@@ -212,7 +212,7 @@ Select the carousel in **Style**, then choose the target to configure:
 The inspector’s **Code** mode has HTML, CSS, and JavaScript views:
 
 - The **Generated from…** area displays generated code for the selected element or the current page.
-- The custom code field lets you add a snippet. CSS edits on a selected element update its CSS declarations; HTML and JavaScript snippets are page-level custom code.
+- The custom code field lets you add page-level HTML, CSS, or JavaScript snippets. Page CSS applies to the custom HTML snippet only; use **Settings > Advanced** for safe CSS declarations on a selected element.
 - The page-level Code panel combines generated and custom HTML/CSS for display. It is not a full source editor: arbitrary edits to generated markup or styles are not translated back into all builder fields. The HTML editor can remove represented builder elements; generated CSS should be changed through Style or Advanced controls.
 - Custom snippets render in an isolated sandboxed preview, not as direct edits to the visual element tree.
 

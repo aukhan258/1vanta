@@ -1575,7 +1575,14 @@ export function parseWebsitePageBuilderElements(
           const validElements = elements.filter(
             (element): element is WebsitePageBuilderElement => element !== null,
           );
-          if (countBuilderElements(validElements) <= 500) return validElements;
+          if (countBuilderElements(validElements) <= 500) {
+            const hasEmptyPageCss = isRecord(stored.customCode) &&
+              typeof stored.customCode.css === "string" &&
+              !stored.customCode.css.trim();
+            return hasEmptyPageCss
+              ? clearElementStylesheets(validElements)
+              : validElements;
+          }
         }
       }
       return [];
@@ -1633,9 +1640,10 @@ export function parseWebsitePageBuilderCustomCode(
         typeof css !== "string" ||
         typeof javascript !== "string"
       ) return defaultCustomCode;
+      const legacyStylesheets = collectElementStylesheets(stored.elements);
       return {
         html,
-        css,
+        css: css.trim() ? css : legacyStylesheets.join("\n\n"),
         javascript,
       };
     }
@@ -1643,6 +1651,33 @@ export function parseWebsitePageBuilderCustomCode(
     return defaultCustomCode;
   }
   return defaultCustomCode;
+}
+
+function collectElementStylesheets(
+  elements: unknown,
+  depth = 0,
+): string[] {
+  if (!Array.isArray(elements) || depth > 16) return [];
+
+  return elements.flatMap((element) => {
+    if (!isRecord(element)) return [];
+
+    const css = typeof element.customCss === "string" &&
+      /\{[^{}]*\}/.test(element.customCss)
+      ? [element.customCss]
+      : [];
+    return [...css, ...collectElementStylesheets(element.children, depth + 1)];
+  });
+}
+
+function clearElementStylesheets(
+  elements: WebsitePageBuilderElement[],
+): WebsitePageBuilderElement[] {
+  return elements.map((element) => ({
+    ...element,
+    customCss: /\{[^{}]*\}/.test(element.customCss) ? "" : element.customCss,
+    children: clearElementStylesheets(element.children),
+  }));
 }
 
 export function createWebsitePageSection(
