@@ -477,7 +477,7 @@ function WebsiteDnsPage({ websiteId }: { websiteId: string }) {
 
   return (
     <ToolLayout
-      description="Manage DNS records for this website’s connected Cloudflare nameserver zone."
+      description="Manage DNS records for this website’s active Cloudflare nameserver zone."
       title={toolTitles.dns}
     >
       {isLoading ? (
