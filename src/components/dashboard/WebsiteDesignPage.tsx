@@ -17,6 +17,7 @@ import Image from "next/image";
 import FooterTemplatePreview from "@/components/dashboard/FooterTemplatePreview";
 import HeaderTemplatePreview from "@/components/dashboard/HeaderTemplatePreview";
 import WebsiteMediaImagePicker from "@/components/dashboard/WebsiteMediaImagePicker";
+import WebsiteCustomCodePanel from "@/components/dashboard/WebsiteCustomCodePanel";
 import {
   getWebsitePages,
   getWebsiteDesign,
@@ -32,6 +33,10 @@ import {
   type WebsiteSinglePostTemplate,
   websiteSinglePostSections,
 } from "@/lib/auth-api";
+import {
+  websiteCustomCodeStorageKey,
+  type WebsiteCustomCodeEntry,
+} from "@/lib/website-custom-code";
 
 const colorFields = [
   { key: "primaryColor", label: "Primary color" },
@@ -832,7 +837,14 @@ export default function WebsiteDesignPage({
                             setDraft({
                               ...draft,
                               header_template_id: header.id,
-                              header_overrides: isSelected ? draft.header_overrides : {},
+                              header_overrides: isSelected
+                                ? draft.header_overrides
+                                : typeof draft.header_overrides[websiteCustomCodeStorageKey] === "string"
+                                  ? {
+                                      [websiteCustomCodeStorageKey]:
+                                        draft.header_overrides[websiteCustomCodeStorageKey],
+                                    }
+                                  : {},
                             });
                             setSavedMessage(null);
                           }}
@@ -1448,6 +1460,24 @@ export default function WebsiteDesignPage({
                     ))}
               </fieldset>
             </section>
+          )}
+          {section === "header" && (
+            <WebsiteCustomCodePanel
+              onEntriesChange={(entries: WebsiteCustomCodeEntry[]) => {
+                setDraft((current) => current
+                  ? {
+                      ...current,
+                      header_overrides: {
+                        ...current.header_overrides,
+                        [websiteCustomCodeStorageKey]: JSON.stringify(entries),
+                      },
+                    }
+                  : current);
+                setSavedMessage(null);
+              }}
+              title="Header → Custom Code"
+              websiteId={websiteId}
+            />
           )}
         </div>
 

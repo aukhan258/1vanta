@@ -257,6 +257,8 @@ export type WebsitePostInput = {
   allow_comments: boolean;
   seo_title: string | null;
   meta_description: string | null;
+  featured_image_alt?: string | null;
+  focus_keyword?: string | null;
   categories: string[];
   tags: string[];
 };
@@ -285,9 +287,11 @@ export type WebsitePost = {
   scheduledAt: string | null;
   publishedAt: string | null;
   featuredImage: string | null;
+  featuredImageAlt?: string | null;
   allowComments: boolean;
   seoTitle: string | null;
   metaDescription: string | null;
+  focusKeyword?: string | null;
   categories: string[];
   tags: string[];
   authorName: string | null;
@@ -319,8 +323,10 @@ export type WebsitePostRevision = {
     | "content"
     | "layout"
     | "featuredImage"
+    | "featuredImageAlt"
     | "seoTitle"
     | "metaDescription"
+    | "focusKeyword"
     | "allowComments"
     | "categories"
     | "tags"
@@ -555,6 +561,7 @@ export type PublicWebsiteLayout = {
 
 export type PublicWebsiteDesign = {
   theme: { configuration: Record<string, unknown> } | null;
+  header_overrides?: Record<string, unknown>;
   header_menu: Array<{ page_id: number; label: string; path: string }>;
   footer_menu: Array<{ page_id: number; label: string; path: string }>;
   single_post_template?: WebsiteSinglePostTemplate;
@@ -1482,9 +1489,11 @@ function normalizeWebsitePost(value: unknown): WebsitePost | null {
   const scheduledAt = post.scheduledAt ?? post.scheduled_at ?? null;
   const publishedAt = post.publishedAt ?? post.published_at ?? null;
   const featuredImage = post.featuredImage ?? post.featured_image ?? null;
+  const featuredImageAlt = post.featuredImageAlt ?? post.featured_image_alt ?? null;
   const allowComments = post.allowComments ?? post.allow_comments;
   const seoTitle = post.seoTitle ?? post.seo_title ?? null;
   const metaDescription = post.metaDescription ?? post.meta_description ?? null;
+  const focusKeyword = post.focusKeyword ?? post.focus_keyword ?? null;
   const authorName = post.authorName ?? post.author_name ?? null;
   const createdAt = post.createdAt ?? post.created_at;
   const updatedAt = post.updatedAt ?? post.updated_at;
@@ -1502,9 +1511,11 @@ function normalizeWebsitePost(value: unknown): WebsitePost | null {
     (scheduledAt !== null && typeof scheduledAt !== "string") ||
     (publishedAt !== null && typeof publishedAt !== "string") ||
     (featuredImage !== null && typeof featuredImage !== "string") ||
+    (featuredImageAlt !== null && typeof featuredImageAlt !== "string") ||
     typeof allowComments !== "boolean" ||
     (seoTitle !== null && typeof seoTitle !== "string") ||
     (metaDescription !== null && typeof metaDescription !== "string") ||
+    (focusKeyword !== null && typeof focusKeyword !== "string") ||
     (authorName !== null && typeof authorName !== "string") ||
     !Array.isArray(categories) ||
     categories.some((term) => typeof term !== "string") ||
@@ -1526,9 +1537,11 @@ function normalizeWebsitePost(value: unknown): WebsitePost | null {
     scheduledAt,
     publishedAt,
     featuredImage,
+    featuredImageAlt,
     allowComments,
     seoTitle,
     metaDescription,
+    focusKeyword,
     categories,
     tags,
     authorName,
@@ -1612,8 +1625,10 @@ function normalizeWebsitePostRevision(value: unknown): WebsitePostRevision | nul
       content: post.content,
       layout: post.layout,
       featuredImage: post.featuredImage,
+      featuredImageAlt: post.featuredImageAlt,
       seoTitle: post.seoTitle,
       metaDescription: post.metaDescription,
+      focusKeyword: post.focusKeyword,
       allowComments: post.allowComments,
       categories: post.categories,
       tags: post.tags,

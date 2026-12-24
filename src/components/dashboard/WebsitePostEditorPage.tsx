@@ -108,9 +108,11 @@ function emptyForm(): WebsitePostInput {
     status: "draft",
     scheduled_at: null,
     featured_image: null,
+    featured_image_alt: "",
     allow_comments: true,
     seo_title: null,
     meta_description: null,
+    focus_keyword: "",
     categories: [],
     tags: [],
   };
@@ -131,6 +133,15 @@ function postSeoTier(score: number): PostSeoTier {
   if (score >= 65) return "good";
   if (score >= 40) return "partial";
   return "poor";
+}
+
+function PostFieldSeoScore({ score, feedback }: { score: number; feedback: string }) {
+  return (
+    <span className={`website-post-field-seo-score is-${postSeoTier(score)}`} aria-live="polite">
+      <strong>SEO {score}%</strong>
+      <small>{feedback}</small>
+    </span>
+  );
 }
 
 const richTextTags = new Set([
@@ -752,15 +763,31 @@ export default function WebsitePostEditorPage({
     });
     const seoTitle = form.seo_title?.trim() ?? "";
     const metaDescription = form.meta_description?.trim() ?? "";
+    const focusKeyword = form.focus_keyword?.trim() ?? "";
+    const featuredImageAlt = form.featured_image_alt?.trim() ?? "";
+    const title = form.title.trim();
+    const contentText = content.replace(/<[^>]*>/g, " ");
+    const firstParagraphBlock = form.content.find((block) => block.type === "paragraph");
+    const firstParagraph = firstParagraphBlock?.type === "paragraph"
+      ? firstParagraphBlock.text.replace(/<[^>]*>/g, " ").slice(0, 1000)
+      : "";
+    const containsKeyword = (text: string) =>
+      Boolean(focusKeyword) && text.toLocaleLowerCase().includes(focusKeyword.toLocaleLowerCase());
     const slugIsReadable = /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(form.slug);
     const checks: Omit<PostSeoCheck, "tier">[] = [
-      { category: "Post & URL", label: "Post title is present", focusId: "website-post-title", score: form.title.trim() ? 100 : 0 },
+      { category: "Post & URL", label: "Post title is present", focusId: "website-post-title", score: title ? 100 : 0 },
+      { category: "Post & URL", label: "Post title is 30–70 characters", focusId: "website-post-title", score: title.length >= 30 && title.length <= 70 ? 100 : title.length >= 20 && title.length <= 80 ? 70 : title ? 35 : 0 },
+      { category: "Post & URL", label: "Focus keyword appears in the post title", focusId: "website-post-title", score: !focusKeyword || containsKeyword(title) ? 100 : 0 },
       { category: "Post & URL", label: "Slug is readable and valid", focusId: "website-post-slug", score: slugIsReadable ? 100 : 0 },
       { category: "Post & URL", label: "Slug is concise (8–60 characters)", focusId: "website-post-slug", score: form.slug.length >= 8 && form.slug.length <= 60 ? 100 : form.slug.length <= 75 ? 60 : 25 },
+      { category: "Post & URL", label: "Focus keyword appears in the URL slug", focusId: "website-post-slug", score: !focusKeyword || containsKeyword(form.slug.replaceAll("-", " ")) ? 100 : 0 },
+      { category: "Search snippet", label: "Focus keyword is set (2–5 words)", focusId: "website-post-focus-keyword", score: focusKeyword.split(/\s+/).filter(Boolean).length >= 2 && focusKeyword.split(/\s+/).filter(Boolean).length <= 5 ? 100 : focusKeyword ? 55 : 0 },
       { category: "Search snippet", label: "SEO title is set", focusId: "website-post-seo-title", score: seoTitle ? 100 : 0 },
       { category: "Search snippet", label: "SEO title is 50–60 characters", focusId: "website-post-seo-title", score: seoTitle.length >= 50 && seoTitle.length <= 60 ? 100 : seoTitle.length >= 40 && seoTitle.length <= 70 ? 70 : seoTitle ? 35 : 0 },
+      { category: "Search snippet", label: "Focus keyword appears in the SEO title", focusId: "website-post-seo-title", score: !focusKeyword || containsKeyword(seoTitle) ? 100 : 0 },
       { category: "Search snippet", label: "Meta description is set", focusId: "website-post-meta-description", score: metaDescription ? 100 : 0 },
       { category: "Search snippet", label: "Meta description is 140–160 characters", focusId: "website-post-meta-description", score: metaDescription.length >= 140 && metaDescription.length <= 160 ? 100 : metaDescription.length >= 120 && metaDescription.length <= 180 ? 70 : metaDescription ? 35 : 0 },
+      { category: "Search snippet", label: "Focus keyword appears in the meta description", focusId: "website-post-meta-description", score: !focusKeyword || containsKeyword(metaDescription) ? 100 : 0 },
       { category: "Search snippet", label: "Excerpt is provided", focusId: "website-post-excerpt", score: form.excerpt.trim() ? 100 : 0 },
       { category: "Content & links", label: "Content is 1,500–2,000 words", focusId: "website-post-rich-content", score: contentWords >= 1500 && contentWords <= 2000 ? 100 : contentWords >= 1000 && contentWords <= 2500 ? 70 : contentWords >= 300 ? 45 : contentWords ? 20 : 0 },
       { category: "Content & links", label: "Content has at least 3 headings", focusId: "website-post-rich-content", score: headings >= 3 ? 100 : headings > 0 ? 55 : 0 },
@@ -768,7 +795,9 @@ export default function WebsitePostEditorPage({
       { category: "Content & links", label: "At least 3 links are included", focusId: "website-post-rich-content", score: links.length >= 3 ? 100 : links.length === 2 ? 65 : links.length === 1 ? 35 : 0 },
       { category: "Content & links", label: "At least one internal link is included", focusId: "website-post-rich-content", score: links.some((link) => isInternalLink(link.url)) ? 100 : 0 },
       { category: "Content & links", label: "Link text is descriptive", focusId: "website-post-rich-content", score: links.length && links.every((link) => link.text.length > 2 && !/^(click here|here|read more|learn more)$/i.test(link.text)) ? 100 : links.length ? 35 : 0 },
+      { category: "Content & links", label: "Focus keyword appears near the start of the content", focusId: "website-post-rich-content", score: !focusKeyword || containsKeyword(firstParagraph) ? 100 : contentText ? 20 : 0 },
       { category: "Images & organization", label: "Featured image is selected", focusId: "website-post-featured-image", score: form.featured_image ? 100 : 0 },
+      { category: "Images & organization", label: "Featured image alt text is descriptive", focusId: "website-post-featured-image-alt", score: featuredImageAlt.length >= 5 && featuredImageAlt.length <= 125 ? 100 : featuredImageAlt ? 40 : 0 },
       { category: "Images & organization", label: "Inline images have descriptive alt text", focusId: "website-post-rich-content", score: imageAltOk ? 100 : 35 },
       { category: "Images & organization", label: "At least one category is assigned", focusId: "website-post-categories", score: form.categories.some((category) => category.trim()) ? 100 : 0 },
       { category: "Images & organization", label: "Tags are assigned", focusId: "website-post-tags", score: form.tags.some((tag) => tag.trim()) ? 100 : 0 },
@@ -815,9 +844,11 @@ export default function WebsitePostEditorPage({
             status: loadedPost.status,
             scheduled_at: localScheduleValue(loadedPost.scheduledAt, loadedWebsite.timezone ?? "UTC"),
             featured_image: loadedPost.featuredImage,
+            featured_image_alt: loadedPost.featuredImageAlt ?? "",
             allow_comments: loadedPost.allowComments,
             seo_title: loadedPost.seoTitle,
             meta_description: loadedPost.metaDescription,
+            focus_keyword: loadedPost.focusKeyword ?? "",
             categories: loadedPost.categories,
             tags: loadedPost.tags,
           });
@@ -972,8 +1003,12 @@ export default function WebsitePostEditorPage({
         },
         scheduled_at: form.status === "scheduled" ? form.scheduled_at : null,
         featured_image: form.featured_image?.trim() || null,
+        featured_image_alt: form.featured_image
+          ? form.featured_image_alt?.trim() || null
+          : null,
         seo_title: form.seo_title?.trim() || null,
         meta_description: form.meta_description?.trim() || null,
+        focus_keyword: form.focus_keyword?.trim() || null,
         categories: form.categories.map((value) => value.trim()).filter(Boolean),
         tags: form.tags.map((value) => value.trim()).filter(Boolean),
       };
@@ -1016,8 +1051,10 @@ export default function WebsitePostEditorPage({
           sidebar_sections: [...restored.layout.sidebar_sections],
         },
         featured_image: restored.featuredImage,
+        featured_image_alt: restored.featuredImageAlt ?? "",
         seo_title: restored.seoTitle,
         meta_description: restored.metaDescription,
+        focus_keyword: restored.focusKeyword ?? "",
         allow_comments: restored.allowComments,
         categories: restored.categories,
         tags: restored.tags,
@@ -1044,6 +1081,18 @@ export default function WebsitePostEditorPage({
   const goodPostSeoChecks = postSeoGroups
     .flatMap(([, checks]) => checks)
     .filter((check) => check.score >= 65).length;
+  const allPostSeoChecks = postSeoGroups.flatMap(([, checks]) => checks);
+  const overallSeoScore = allPostSeoChecks.length
+    ? Math.round(allPostSeoChecks.reduce((total, check) => total + check.score, 0) / allPostSeoChecks.length)
+    : 0;
+  function fieldSeoSummary(focusId: string) {
+    const checks = allPostSeoChecks.filter((check) => check.focusId === focusId);
+    const score = checks.length
+      ? Math.round(checks.reduce((total, check) => total + check.score, 0) / checks.length)
+      : 0;
+    const feedback = checks.find((check) => check.score < 65)?.label ?? "This field is in good shape.";
+    return { score, feedback };
+  }
   function focusPostSeoField(id: string) {
     const target = document.getElementById(id);
     target?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -1083,7 +1132,7 @@ export default function WebsitePostEditorPage({
         <div className="website-post-editor-main">
           <section className="content-card website-post-card">
             <label className="website-post-title-field">
-              <span className="sr-only">Post title</span>
+              <span>Blog title</span>
               <input
                 autoComplete="off"
                 id="website-post-title"
@@ -1095,11 +1144,13 @@ export default function WebsitePostEditorPage({
                 placeholder="Add title"
                 value={form.title}
               />
+              <PostFieldSeoScore {...fieldSeoSummary("website-post-title")} />
             </label>
             <label className="page-editor-field">
               URL slug
               <input id="website-post-slug" onChange={(event) => { setSlugTouched(true); setForm((current) => ({ ...current, slug: slugify(event.target.value) })); }} value={form.slug} />
               <small>Public address: {website.url.replace(/\/+$/, "")}/blog/{form.slug || "your-post"}</small>
+              <PostFieldSeoScore {...fieldSeoSummary("website-post-slug")} />
             </label>
             <div className="website-post-excerpt-field">
               <div className="website-post-excerpt-heading">
@@ -1128,9 +1179,23 @@ export default function WebsitePostEditorPage({
           </section>
           <section className="content-card website-post-card">
             <header><div><span className="card-kicker">SEARCH</span><h2>SEO details</h2></div></header>
+            <label className="page-editor-field" htmlFor="website-post-focus-keyword">
+              Focus keyword
+              <input
+                autoComplete="off"
+                id="website-post-focus-keyword"
+                maxLength={100}
+                onChange={(event) => setForm((current) => ({ ...current, focus_keyword: event.target.value }))}
+                placeholder="e.g. sustainable interior design"
+                value={form.focus_keyword ?? ""}
+              />
+              <small>Use one specific phrase consistently in the title, URL, description, and opening paragraph.</small>
+              <PostFieldSeoScore {...fieldSeoSummary("website-post-focus-keyword")} />
+            </label>
             <div className="website-post-excerpt-field">
               <div className="website-post-excerpt-heading">
                 <label htmlFor="website-post-seo-title">SEO title</label>
+                <PostFieldSeoScore {...fieldSeoSummary("website-post-seo-title")} />
                 <button
                   className="secondary-button website-post-ai-fill-button"
                   disabled={!canManage || saving || isGeneratingAIDraft || isGeneratingAIExcerpt || generatingSEOField !== null}
@@ -1154,6 +1219,7 @@ export default function WebsitePostEditorPage({
             <div className="website-post-excerpt-field">
               <div className="website-post-excerpt-heading">
                 <label htmlFor="website-post-meta-description">Meta description</label>
+                <PostFieldSeoScore {...fieldSeoSummary("website-post-meta-description")} />
                 <button
                   className="secondary-button website-post-ai-fill-button"
                   disabled={!canManage || saving || isGeneratingAIDraft || isGeneratingAIExcerpt || generatingSEOField !== null}
@@ -1196,6 +1262,7 @@ export default function WebsitePostEditorPage({
           <section className="content-card website-post-blocks-card">
             <header>
               <div><span className="card-kicker">CONTENT</span><h2>Post content</h2></div>
+              <PostFieldSeoScore {...fieldSeoSummary("website-post-rich-content")} />
               <button
                 className="secondary-button website-post-ai-fill-button"
                 disabled={!canManage || saving || isGeneratingAIDraft || isGeneratingAIExcerpt || generatingSEOField !== null}
@@ -1235,10 +1302,39 @@ export default function WebsitePostEditorPage({
               emptyValueLabel="No featured image"
               id="website-post-featured-image"
               label="Featured image"
-              onChange={(featured_image) => setForm((current) => ({ ...current, featured_image }))}
+              onChange={(featured_image) => setForm((current) => ({
+                ...current,
+                featured_image,
+                featured_image_alt: featured_image === current.featured_image
+                  ? current.featured_image_alt
+                  : "",
+              }))}
+              onMediaSelected={(media) => setForm((current) => ({
+                ...current,
+                featured_image_alt: media.altText,
+              }))}
               value={form.featured_image}
               websiteId={websiteId}
             />
+            <PostFieldSeoScore {...fieldSeoSummary("website-post-featured-image")} />
+            {form.featured_image && (
+              <label className="page-editor-field" htmlFor="website-post-featured-image-alt">
+                Featured image alt text
+                <input
+                  autoComplete="off"
+                  id="website-post-featured-image-alt"
+                  maxLength={125}
+                  onChange={(event) => setForm((current) => ({
+                    ...current,
+                    featured_image_alt: event.target.value,
+                  }))}
+                  placeholder="Describe the featured image"
+                  value={form.featured_image_alt ?? ""}
+                />
+                <small>Describe the image for screen readers and search engines.</small>
+                <PostFieldSeoScore {...fieldSeoSummary("website-post-featured-image-alt")} />
+              </label>
+            )}
             <label className="website-post-checkbox"><input checked={form.allow_comments} disabled={!canManage} onChange={(event) => setForm((current) => ({ ...current, allow_comments: event.target.checked }))} type="checkbox" /> Allow comments</label>
             <label className="page-editor-field">Categories<input id="website-post-categories" disabled={!canManage} onChange={(event) => setForm((current) => ({ ...current, categories: event.target.value.split(",") }))} placeholder="News, Updates" value={form.categories.join(", ")} /><small>Separate category names with commas.</small></label>
             <label className="page-editor-field">Tags<input id="website-post-tags" disabled={!canManage} onChange={(event) => setForm((current) => ({ ...current, tags: event.target.value.split(",") }))} placeholder="product, guide" value={form.tags.join(", ")} /><small>Separate tag names with commas.</small></label>
@@ -1439,7 +1535,10 @@ export default function WebsitePostEditorPage({
         </aside>
         <aside aria-label="On-post SEO checklist" className="page-seo-checklist website-post-seo-checklist">
           <div className="page-seo-checklist-header">
-            <div><span className="card-kicker">LIVE ANALYSIS</span><h2>Post SEO</h2></div>
+            <div><span className="card-kicker">LIVE ANALYSIS</span><h2>Blog SEO Score</h2></div>
+            <strong className={`website-post-overall-seo is-${postSeoTier(overallSeoScore)}`}>
+              {overallSeoScore}% overall
+            </strong>
             <span className="page-seo-check-count">{goodPostSeoChecks}/{totalPostSeoChecks} good</span>
           </div>
           <div className="page-seo-checklist-legend">

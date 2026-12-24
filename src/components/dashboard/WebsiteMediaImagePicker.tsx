@@ -11,6 +11,7 @@ export default function WebsiteMediaImagePicker({
   value,
   disabled = false,
   onChange,
+  onMediaSelected,
   label,
   emptyValueLabel,
   inheritedValue,
@@ -24,6 +25,7 @@ export default function WebsiteMediaImagePicker({
   inheritedValueLabel?: string;
   disabled?: boolean;
   onChange: (value: string | null) => void;
+  onMediaSelected?: (media: WebsiteMedia) => void;
   label: string;
   emptyValueLabel: string;
 }) {
@@ -106,6 +108,7 @@ export default function WebsiteMediaImagePicker({
                     key={item.id}
                     onClick={() => {
                       onChange(item.url);
+                      onMediaSelected?.(item);
                       setIsOpen(false);
                     }}
                     type="button"

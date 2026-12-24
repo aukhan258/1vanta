@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import Swal from "sweetalert2";
 import GoogleOAuthConnectButton from "@/components/dashboard/GoogleOAuthConnectButton";
+import WebsiteCustomCodePanel from "@/components/dashboard/WebsiteCustomCodePanel";
 import {
   createWebsiteDnsRecord,
   deleteWebsiteDnsRecord,
@@ -769,9 +770,11 @@ function WebsiteSearchConsolePage({ websiteId }: { websiteId: string }) {
   const [hasCustomDomain, setHasCustomDomain] = useState(false);
   const [sites, setSites] = useState<Array<{ site_url: string; permission_level: string | null }>>([]);
   const [selectedSiteUrl, setSelectedSiteUrl] = useState<string | null>(null);
+  const [verifiedSiteUrl, setVerifiedSiteUrl] = useState<string | null>(null);
   const [report, setReport] = useState<WebsiteSearchConsoleReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isVerifying, setIsVerifying] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
@@ -785,6 +788,10 @@ function WebsiteSearchConsolePage({ websiteId }: { websiteId: string }) {
         if (!active) return;
         setStatus(loadedStatus);
         setHasCustomDomain(loadedDomains.domains.length > 0);
+        setSites([]);
+        setSelectedSiteUrl(null);
+        setVerifiedSiteUrl(null);
+        setReport(null);
         if (!loadedStatus.connected || !loadedStatus.hasScope) return;
         const loadedSites = await getWebsiteSearchConsoleSites(websiteId);
         if (!active) return;
@@ -801,9 +808,13 @@ function WebsiteSearchConsolePage({ websiteId }: { websiteId: string }) {
         setSelectedSiteUrl(selectedSite);
         if (selectedSite) {
           const loadedReport = await getWebsiteSearchConsoleReport(websiteId);
-          if (active) setReport(loadedReport);
+          if (active) {
+            setReport(loadedReport);
+            setVerifiedSiteUrl(selectedSite);
+          }
         } else {
           setReport(null);
+          setVerifiedSiteUrl(null);
         }
       } catch (loadError: unknown) {
         if (active) setError(loadError instanceof Error ? loadError.message : "Could not load Search Console.");
@@ -816,6 +827,22 @@ function WebsiteSearchConsolePage({ websiteId }: { websiteId: string }) {
       active = false;
     };
   }, [reloadKey, websiteId]);
+
+  async function verifySelectedProperty() {
+    if (!selectedSiteUrl) return;
+    setIsVerifying(true);
+    setError(null);
+    try {
+      await selectWebsiteSearchConsoleSite(websiteId, selectedSiteUrl);
+      const verifiedReport = await getWebsiteSearchConsoleReport(websiteId);
+      setReport(verifiedReport);
+      setVerifiedSiteUrl(selectedSiteUrl);
+    } catch (verifyError: unknown) {
+      setError(verifyError instanceof Error ? verifyError.message : "Could not verify this Search Console property.");
+    } finally {
+      setIsVerifying(false);
+    }
+  }
 
   return (
     <ToolLayout
@@ -832,7 +859,7 @@ function WebsiteSearchConsolePage({ websiteId }: { websiteId: string }) {
             <div className="website-tool-integration-heading">
               <div>
                 <span className="website-tool-label">GOOGLE ACCOUNT</span>
-                <strong>{status?.connected && status.hasScope ? "Connected" : "Not connected"}</strong>
+                <strong>{verifiedSiteUrl ? "Verified" : status?.connected && status.hasScope ? "Connected — select a property" : "Not connected"}</strong>
               </div>
               <GoogleOAuthConnectButton
                 connected={Boolean(status?.connected && status.hasScope)}
@@ -851,22 +878,39 @@ function WebsiteSearchConsolePage({ websiteId }: { websiteId: string }) {
             {!status?.configured && (
               <p className="website-tool-note">The system owner must configure the platform Google OAuth app before accounts can connect.</p>
             )}
-            {status?.connected && status.hasScope && (
-              selectedSiteUrl ? (
-                <div className="website-tool-selected-property">
-                  <span>Search Console property</span>
-                  <strong>{selectedSiteUrl}</strong>
-                </div>
-              ) : null
+            {status?.connected && status.hasScope && sites.length > 0 && (
+              <div className="website-tool-property-picker">
+                <label htmlFor="search-console-property">Search Console property</label>
+                <select
+                  id="search-console-property"
+                  onChange={(event) => {
+                    setSelectedSiteUrl(event.target.value || null);
+                    setVerifiedSiteUrl(null);
+                  }}
+                  value={selectedSiteUrl ?? ""}
+                >
+                  <option value="">Select a property</option>
+                  {sites.map((site) => (
+                    <option key={site.site_url} value={site.site_url}>
+                      {site.site_url}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  className="primary-button"
+                  disabled={!selectedSiteUrl || isVerifying}
+                  onClick={() => void verifySelectedProperty()}
+                  type="button"
+                >
+                  {isVerifying && <LoaderCircle className="website-creation-spinner" size={14} />}
+                  {isVerifying ? "Verifying..." : "Submit & verify"}
+                </button>
+                {selectedSiteUrl && <span className="website-tool-selected-property">{verifiedSiteUrl === selectedSiteUrl ? "Verified property: " : "Selected property: "}{selectedSiteUrl}</span>}
+              </div>
             )}
             {status?.connected && status.hasScope && sites.length === 0 && (
               <p className="website-tool-note">
                 No Search Console property matching this website was found for the connected Google account.
-              </p>
-            )}
-            {status?.connected && status.hasScope && sites.length > 1 && !selectedSiteUrl && (
-              <p className="website-tool-note">
-                More than one Search Console property matches this website. Update the website domain so it matches one property.
               </p>
             )}
             {error && <p className="website-tool-error" role="alert">{error}</p>}
@@ -902,6 +946,12 @@ function WebsiteSearchConsolePage({ websiteId }: { websiteId: string }) {
               />
             </>
           ) : null}
+          <WebsiteCustomCodePanel
+            installLabel="Install verification tag"
+            scope={["search-console"]}
+            title="Search Console verification"
+            websiteId={websiteId}
+          />
         </>
       )}
     </ToolLayout>
@@ -1048,6 +1098,12 @@ function WebsiteAnalyticsPage({ websiteId }: { websiteId: string }) {
           ) : status?.connected && !status.propertyId ? (
             <p className="website-tool-empty">Select the GA4 property that tracks this website to load its report.</p>
           ) : null}
+          <WebsiteCustomCodePanel
+            installLabel="Connect / Install GA4"
+            scope={["ga4"]}
+            title="GA4 website installation"
+            websiteId={websiteId}
+          />
         </>
       )}
     </ToolLayout>

@@ -24,6 +24,12 @@ import {
   parseWebsitePageBuilderElements,
   parseWebsitePageBuilderShowTitle,
 } from "@/lib/website-page-content";
+import {
+  getWebsiteCustomCodeEntriesFromConfiguration,
+  validateWebsiteCustomCode,
+  websiteCustomCodeStorageKey,
+  type WebsiteCustomCodeEntry,
+} from "@/lib/website-custom-code";
 
 function getLogoDimension(value: unknown, fallback: number) {
   return typeof value === "number" && Number.isFinite(value)
@@ -70,6 +76,222 @@ function getFooterSocialLinks(value: unknown) {
       ? [{ key, label, url: url.trim() }]
       : [];
   });
+}
+
+function getMetaContent(value: string, name: string) {
+  const tag = value.match(/<meta\b[^>]*>/i)?.[0];
+  if (!tag) return null;
+  const nameMatch = /\bname\s*=\s*(["'])(.*?)\1/i.exec(tag);
+  const contentMatch = /\bcontent\s*=\s*(["'])(.*?)\1/i.exec(tag);
+  return nameMatch?.[2].toLowerCase() === name && contentMatch?.[2]
+    ? contentMatch[2]
+    : null;
+}
+
+function installWebsiteCustomCodes(entries: WebsiteCustomCodeEntry[], pageCustomSource = "") {
+  const installed: Node[] = [];
+  const placed = new Set<string>();
+  const existingScripts = () => Array.from(document.scripts);
+
+  function append(element: HTMLElement, key: string, location: WebsiteCustomCodeEntry["location"]) {
+    if (placed.has(key)) return;
+    element.dataset.onevantaCustomCode = key;
+    const target = location === "head" ? document.head : document.body;
+    if (location === "body-start") target.insertBefore(element, target.firstChild);
+    else target.append(element);
+    placed.add(key);
+    installed.push(element);
+  }
+
+  function addInlineScript(key: string, code: string, location: WebsiteCustomCodeEntry["location"]) {
+    const script = document.createElement("script");
+    script.textContent = code;
+    append(script, key, location);
+  }
+
+  function addExternalScript(
+    key: string,
+    src: string,
+    location: WebsiteCustomCodeEntry["location"],
+  ) {
+    const script = document.createElement("script");
+    script.async = true;
+    script.src = src;
+    script.onerror = () => console.error(`Could not load website integration script: ${src}`);
+    append(script, key, location);
+  }
+
+  const activeEntries = entries.filter((entry) => entry.status === "installed" || entry.status === "verified");
+  const customSource = activeEntries
+    .filter((entry) => entry.key === "custom-html" || entry.key === "custom-javascript")
+    .map((entry) => entry.value.toLocaleLowerCase())
+    .concat(pageCustomSource.toLocaleLowerCase())
+    .join("\n");
+  const gtmEntries = activeEntries.filter((entry) => entry.key === "gtm-head" || entry.key === "gtm-body");
+  const gtmIds = new Set(gtmEntries.flatMap((entry) => {
+    const id = entry.value.match(/GTM-[A-Z0-9]+/i)?.[0].toUpperCase();
+    return id ? [id] : [];
+  }));
+  const gtmEntry = gtmIds.size <= 1 ? gtmEntries[0] : undefined;
+  if (gtmIds.size > 1) {
+    console.error("Skipped GTM installation because its head and body codes use different container IDs.");
+  }
+  const gtmId = gtmEntry?.value.match(/GTM-[A-Z0-9]+/i)?.[0];
+  if (gtmId) {
+    const gtmScriptExists = existingScripts().some((script) =>
+      script.src.includes(`googletagmanager.com/gtm.js?id=${gtmId}`),
+    );
+    if (
+      activeEntries.some((entry) => entry.key === "gtm-head") &&
+      !gtmScriptExists &&
+      !customSource.includes(gtmId.toLocaleLowerCase())
+    ) {
+      addInlineScript(
+        "gtm-head",
+        `(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!=='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','${gtmId}');`,
+        "head",
+      );
+    }
+    if (activeEntries.some((entry) => entry.key === "gtm-body")) {
+      const noScript = document.createElement("noscript");
+      const iframe = document.createElement("iframe");
+      iframe.src = `https://www.googletagmanager.com/ns.html?id=${encodeURIComponent(gtmId)}`;
+      iframe.height = "0";
+      iframe.width = "0";
+      iframe.style.display = "none";
+      iframe.style.visibility = "hidden";
+      iframe.title = "Google Tag Manager";
+      noScript.append(iframe);
+      const bodyTagExists = document.querySelector<HTMLIFrameElement>(
+        `iframe[src="https://www.googletagmanager.com/ns.html?id=${gtmId}"]`,
+      );
+      if (!bodyTagExists) append(noScript, "gtm-body", "body-start");
+    }
+  }
+
+  for (const entry of activeEntries) {
+    const validationError = validateWebsiteCustomCode(entry.key, entry.value);
+    if (validationError) {
+      console.error(`Skipped invalid ${entry.key} website code: ${validationError}`);
+      continue;
+    }
+
+    switch (entry.key) {
+      case "search-console": {
+        const content = getMetaContent(entry.value, "google-site-verification");
+        if (content) {
+          const existingMeta = document.querySelector<HTMLMetaElement>('meta[name="google-site-verification"]');
+          if (!existingMeta) {
+            const meta = document.createElement("meta");
+            meta.name = "google-site-verification";
+            meta.content = content;
+            append(meta, entry.key, "head");
+          } else if (existingMeta.content !== content) {
+            console.error("Kept the existing Google verification tag instead of replacing it.");
+          }
+        }
+        break;
+      }
+      case "gtm-head":
+      case "gtm-body":
+        break;
+      case "ga4": {
+        const id = entry.value.match(/G-[A-Z0-9]{6,}/i)?.[0];
+        if (!id) break;
+        if (customSource.includes(id.toLocaleLowerCase())) break;
+        const gtagScriptExists = existingScripts().some((script) =>
+          script.src.includes("googletagmanager.com/gtag/js"),
+        );
+        const sameMeasurementExists = existingScripts().some((script) =>
+          script.src.includes(`googletagmanager.com/gtag/js?id=${id}`),
+        );
+        if (!gtagScriptExists) {
+          addExternalScript(`ga4-loader`, `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`, "head");
+        }
+        if (sameMeasurementExists) break;
+        addInlineScript(
+          "ga4-config",
+          `window.dataLayer=window.dataLayer||[];function gtag(){window.dataLayer.push(arguments)}gtag('js',new Date());gtag('config','${id}');`,
+          entry.location,
+        );
+        break;
+      }
+      case "meta-pixel": {
+        const id = entry.value.match(/\d{5,20}/)?.[0];
+        if (!id) break;
+        if (customSource.includes(id)) break;
+        if ("fbq" in window) break;
+        addInlineScript(
+          entry.key,
+          `!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init','${id}');fbq('track','PageView');`,
+          entry.location,
+        );
+        break;
+      }
+      case "clarity": {
+        const id = entry.value.match(/clarity\.ms\/tag\/([a-z0-9-]{5,40})/i)?.[1] ?? entry.value.trim();
+        if (customSource.includes(id.toLocaleLowerCase())) break;
+        const clarityScriptExists = existingScripts().some((script) =>
+          script.src.includes(`clarity.ms/tag/${id}`),
+        );
+        if (/^[a-z0-9-]{5,40}$/i.test(id) && !clarityScriptExists) {
+          addExternalScript(entry.key, `https://www.clarity.ms/tag/${encodeURIComponent(id)}`, entry.location);
+        }
+        break;
+      }
+      case "pinterest": {
+        const content = getMetaContent(entry.value, "p:domain_verify");
+        if (content) {
+          const existingMeta = document.querySelector<HTMLMetaElement>('meta[name="p:domain_verify"]');
+          if (!existingMeta) {
+            const meta = document.createElement("meta");
+            meta.name = "p:domain_verify";
+            meta.content = content;
+            append(meta, entry.key, "head");
+          } else if (existingMeta.content !== content) {
+            console.error("Kept the existing Pinterest verification tag instead of replacing it.");
+          }
+        }
+        break;
+      }
+      case "custom-html": {
+        const template = document.createElement("template");
+        template.innerHTML = entry.value;
+        template.content.querySelectorAll("script,iframe,object,embed,base,meta[http-equiv='refresh']").forEach((node) => node.remove());
+        template.content.querySelectorAll("*").forEach((element) => {
+          [...element.attributes].forEach((attribute) => {
+            if (
+              /^on/i.test(attribute.name) ||
+              /^(srcdoc)$/i.test(attribute.name) ||
+              (/^(href|src|action|formaction|xlink:href|srcset)$/i.test(attribute.name) &&
+                /(?:^|[\s,])(?:javascript|vbscript)\s*:|data\s*:\s*text\/html/i.test(attribute.value)) ||
+              (/^style$/i.test(attribute.name) && /(expression\s*\(|javascript\s*:|@import)/i.test(attribute.value))
+            ) {
+              element.removeAttribute(attribute.name);
+            }
+          });
+        });
+        const target = entry.location === "head" ? document.head : document.body;
+        const fragment = template.content;
+        const nodes = [...fragment.childNodes];
+        if (entry.location === "body-start") target.prepend(fragment);
+        else target.append(fragment);
+        nodes.forEach((node) => installed.push(node));
+        break;
+      }
+      case "custom-css": {
+        const style = document.createElement("style");
+        style.textContent = entry.value;
+        append(style, entry.key, entry.location);
+        break;
+      }
+      case "custom-javascript":
+        addInlineScript(entry.key, entry.value, entry.location);
+        break;
+    }
+  }
+
+  return () => installed.forEach((node) => node.parentNode?.removeChild(node));
 }
 
 function updateMetaTag(
@@ -170,6 +392,16 @@ export default function PublicWebsiteEntry({
   const [commentForm, setCommentForm] = useState({ author_name: "", author_email: "", body: "" });
   const [commentNotice, setCommentNotice] = useState<string | null>(null);
   const [commentError, setCommentError] = useState<string | null>(null);
+  const customCodeSettingValue =
+    result?.design?.header_overrides?.[websiteCustomCodeStorageKey] ??
+    result?.layout?.header?.configuration[websiteCustomCodeStorageKey];
+  const customCodeWebsiteId = result?.website.id;
+  const pageCustomCode = result?.page
+    ? parseWebsitePageBuilderCustomCode(result.page.content)
+    : null;
+  const pageCustomSource = pageCustomCode
+    ? `${pageCustomCode.html}\n${pageCustomCode.javascript}`
+    : "";
 
   useEffect(() => {
     let active = true;
@@ -282,6 +514,24 @@ export default function PublicWebsiteEntry({
       console.error("Could not apply page schema markup.", schemaError);
     }
   }, [result]);
+
+  useEffect(() => {
+    if (customCodeSettingValue === undefined || !customCodeWebsiteId) return;
+    try {
+      const entries = getWebsiteCustomCodeEntriesFromConfiguration({
+        [websiteCustomCodeStorageKey]: customCodeSettingValue,
+      }).filter((entry) => {
+        if (entry.websiteId !== customCodeWebsiteId) {
+          console.error("Skipped custom code that belongs to a different website.");
+          return false;
+        }
+        return true;
+      });
+      return installWebsiteCustomCodes(entries, pageCustomSource);
+    } catch (codeError: unknown) {
+      console.error("Could not apply website custom code.", codeError);
+    }
+  }, [customCodeSettingValue, customCodeWebsiteId, pageCustomSource]);
 
   async function loadMorePosts() {
     if (!result?.blog || result.blog.mode !== "listing" || !result.blog.pagination?.hasMore) return;
@@ -626,7 +876,7 @@ export default function PublicWebsiteEntry({
                     <div className="public-blog-listing-post" key={post.id}>
                       {image && (
                         <Link className="public-blog-listing-image" href={`/blog/${encodeURIComponent(post.slug)}`} prefetch={false}>
-                          <Image alt="" height={540} src={image} unoptimized width={900} />
+                          <Image alt={post.featuredImageAlt ?? ""} height={540} src={image} unoptimized width={900} />
                         </Link>
                       )}
                       <div>
