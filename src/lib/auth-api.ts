@@ -1924,7 +1924,7 @@ export async function generateWebsitePostExcerpt(
 export async function generateWebsitePostSEOField(
   websiteId: string,
   input: {
-    field: "seo_title" | "meta_description";
+    field: "seo_title" | "meta_description" | "focus_keyword";
     title: string;
     excerpt: string;
     current_value: string;
@@ -1940,7 +1940,8 @@ export async function generateWebsitePostSEOField(
     !("value" in payload) ||
     typeof payload.value !== "string" ||
     !payload.value.trim() ||
-    payload.value.length > (input.field === "seo_title" ? 200 : 1000)
+    payload.value.length >
+      (input.field === "seo_title" ? 200 : input.field === "focus_keyword" ? 100 : 1000)
   ) {
     throw new Error("The generated SEO field response was invalid.");
   }

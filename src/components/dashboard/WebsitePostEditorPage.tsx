@@ -128,6 +128,8 @@ type PostSeoCheck = {
   tier: PostSeoTier;
 };
 
+type PostAIField = "post_content" | "excerpt" | "seo_title" | "meta_description" | "focus_keyword";
+
 function postSeoTier(score: number): PostSeoTier {
   if (score >= 85) return "strong";
   if (score >= 65) return "good";
@@ -137,10 +139,22 @@ function postSeoTier(score: number): PostSeoTier {
 
 function PostFieldSeoScore({ score, feedback }: { score: number; feedback: string }) {
   return (
-    <span className={`website-post-field-seo-score is-${postSeoTier(score)}`} aria-live="polite">
-      <strong>SEO {score}%</strong>
-      <small>{feedback}</small>
-    </span>
+    <div
+      aria-label={`${feedback}: ${score}% match`}
+      aria-valuemax={100}
+      aria-valuemin={0}
+      aria-valuenow={score}
+      className={`page-seo-progress website-post-field-seo-score is-${postSeoTier(score)}`}
+      role="meter"
+    >
+      <div className="page-seo-progress-copy">
+        <span>{feedback}</span>
+        <strong>{score}% match</strong>
+      </div>
+      <div className="page-seo-progress-track">
+        <span style={{ width: `${score}%` }} />
+      </div>
+    </div>
   );
 }
 
@@ -731,8 +745,9 @@ export default function WebsitePostEditorPage({
   const [isGeneratingAIDraft, setIsGeneratingAIDraft] = useState(false);
   const [isGeneratingAIExcerpt, setIsGeneratingAIExcerpt] = useState(false);
   const [generatingSEOField, setGeneratingSEOField] = useState<
-    "seo_title" | "meta_description" | null
+    "seo_title" | "meta_description" | "focus_keyword" | null
   >(null);
+  const [aiFieldError, setAIFieldError] = useState<{ field: PostAIField; message: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [slugTouched, setSlugTouched] = useState(Boolean(postId));
@@ -866,13 +881,15 @@ export default function WebsitePostEditorPage({
   }, [postId, websiteId]);
 
   async function fillPostWithAI() {
+    setAIFieldError(null);
+    setError(null);
     const title = form.title.trim();
     if (!title) {
-      setError("Enter a post title first so AI knows what to write about.");
+      const message = "Enter a post title first so AI knows what to write about.";
+      setAIFieldError({ field: "post_content", message });
       return;
     }
 
-    setError(null);
     setNotice(null);
     setIsGeneratingAIDraft(true);
     try {
@@ -904,24 +921,25 @@ export default function WebsitePostEditorPage({
         }`,
       );
     } catch (generationError: unknown) {
-      setError(
-        generationError instanceof Error
-          ? generationError.message
-          : "Could not fill this post with AI.",
-      );
+      const message = generationError instanceof Error
+        ? generationError.message
+        : "Could not fill this post with AI.";
+      setAIFieldError({ field: "post_content", message });
     } finally {
       setIsGeneratingAIDraft(false);
     }
   }
 
   async function fillExcerptWithAI() {
+    setAIFieldError(null);
+    setError(null);
     const title = form.title.trim();
     if (!title) {
-      setError("Enter a post title first so AI can write a relevant excerpt.");
+      const message = "Enter a post title first so AI can write a relevant excerpt.";
+      setAIFieldError({ field: "excerpt", message });
       return;
     }
 
-    setError(null);
     setNotice(null);
     setIsGeneratingAIExcerpt(true);
     try {
@@ -932,24 +950,27 @@ export default function WebsitePostEditorPage({
       setForm((current) => ({ ...current, excerpt }));
       setNotice("AI excerpt filled. Review it before saving.");
     } catch (generationError: unknown) {
-      setError(
-        generationError instanceof Error
-          ? generationError.message
-          : "Could not generate the excerpt.",
-      );
+      const message = generationError instanceof Error
+        ? generationError.message
+        : "Could not generate the excerpt.";
+      setAIFieldError({ field: "excerpt", message });
     } finally {
       setIsGeneratingAIExcerpt(false);
     }
   }
 
-  async function fillSEOFieldWithAI(field: "seo_title" | "meta_description") {
+  async function fillSEOFieldWithAI(
+    field: "seo_title" | "meta_description" | "focus_keyword",
+  ) {
+    setAIFieldError(null);
+    setError(null);
     const title = form.title.trim();
     if (!title) {
-      setError("Enter a post title first so AI can write relevant SEO details.");
+      const message = "Enter a post title first so AI can write relevant SEO details.";
+      setAIFieldError({ field, message });
       return;
     }
 
-    setError(null);
     setNotice(null);
     setGeneratingSEOField(field);
     try {
@@ -963,14 +984,15 @@ export default function WebsitePostEditorPage({
       setNotice(
         field === "seo_title"
           ? "AI SEO title filled. Review it before saving."
-          : "AI meta description filled. Review it before saving.",
+          : field === "meta_description"
+            ? "AI meta description filled. Review it before saving."
+            : "AI focus keyword filled. Review it before saving.",
       );
     } catch (generationError: unknown) {
-      setError(
-        generationError instanceof Error
-          ? generationError.message
-          : "Could not generate this SEO field.",
-      );
+      const message = generationError instanceof Error
+        ? generationError.message
+        : "Could not generate this SEO field.";
+      setAIFieldError({ field, message });
     } finally {
       setGeneratingSEOField(null);
     }
@@ -1077,14 +1099,14 @@ export default function WebsitePostEditorPage({
   if (!website) return null;
 
   const timezone = website.timezone || "UTC";
-  const totalPostSeoChecks = postSeoGroups.reduce((total, [, checks]) => total + checks.length, 0);
-  const goodPostSeoChecks = postSeoGroups
-    .flatMap(([, checks]) => checks)
-    .filter((check) => check.score >= 65).length;
   const allPostSeoChecks = postSeoGroups.flatMap(([, checks]) => checks);
   const overallSeoScore = allPostSeoChecks.length
     ? Math.round(allPostSeoChecks.reduce((total, check) => total + check.score, 0) / allPostSeoChecks.length)
     : 0;
+  const postSeoCategoryScores = postSeoGroups.map(([category, checks]) => ({
+    category,
+    score: Math.round(checks.reduce((total, check) => total + check.score, 0) / checks.length),
+  }));
   function fieldSeoSummary(focusId: string) {
     const checks = allPostSeoChecks.filter((check) => check.focusId === focusId);
     const score = checks.length
@@ -1093,10 +1115,14 @@ export default function WebsitePostEditorPage({
     const feedback = checks.find((check) => check.score < 65)?.label ?? "This field is in good shape.";
     return { score, feedback };
   }
-  function focusPostSeoField(id: string) {
-    const target = document.getElementById(id);
-    target?.scrollIntoView({ behavior: "smooth", block: "center" });
-    target?.focus({ preventScroll: true });
+  function clearAIFieldError(field: PostAIField) {
+    if (aiFieldError?.field !== field) return;
+    setAIFieldError(null);
+    setError(null);
+  }
+  function renderAIFieldError(field: PostAIField) {
+    if (aiFieldError?.field !== field) return null;
+    return <span className="website-post-ai-inline-error">{aiFieldError.message}</span>;
   }
   const heroDefaults = singlePostTemplate.title_banner;
   const heroColorSettings = [
@@ -1136,11 +1162,17 @@ export default function WebsitePostEditorPage({
               <input
                 autoComplete="off"
                 id="website-post-title"
-                onChange={(event) => setForm((current) => ({
-                  ...current,
-                  title: event.target.value,
-                  ...(!slugTouched ? { slug: slugify(event.target.value) } : {}),
-                }))}
+                onChange={(event) => {
+                  if (aiFieldError) {
+                    setAIFieldError(null);
+                    setError(null);
+                  }
+                  setForm((current) => ({
+                    ...current,
+                    title: event.target.value,
+                    ...(!slugTouched ? { slug: slugify(event.target.value) } : {}),
+                  }));
+                }}
                 placeholder="Add title"
                 value={form.title}
               />
@@ -1155,6 +1187,21 @@ export default function WebsitePostEditorPage({
             <div className="website-post-excerpt-field">
               <div className="website-post-excerpt-heading">
                 <label htmlFor="website-post-excerpt">Excerpt</label>
+                {renderAIFieldError("excerpt")}
+              </div>
+              <textarea
+                className="website-post-excerpt-textarea"
+                id="website-post-excerpt"
+                maxLength={600}
+                onChange={(event) => {
+                  clearAIFieldError("excerpt");
+                  setForm((current) => ({ ...current, excerpt: event.target.value }));
+                }}
+                placeholder="A short summary shown on the blog listing."
+                value={form.excerpt}
+              />
+              <div className="website-post-field-actions">
+                <PostFieldSeoScore {...fieldSeoSummary("website-post-excerpt")} />
                 <button
                   className="secondary-button website-post-ai-fill-button"
                   disabled={!canManage || saving || isGeneratingAIDraft || isGeneratingAIExcerpt || generatingSEOField !== null}
@@ -1167,34 +1214,60 @@ export default function WebsitePostEditorPage({
                   {isGeneratingAIExcerpt ? "Generating..." : "Write with AI"}
                 </button>
               </div>
-              <textarea
-                className="website-post-excerpt-textarea"
-                id="website-post-excerpt"
-                maxLength={600}
-                onChange={(event) => setForm((current) => ({ ...current, excerpt: event.target.value }))}
-                placeholder="A short summary shown on the blog listing."
-                value={form.excerpt}
-              />
             </div>
           </section>
           <section className="content-card website-post-card">
             <header><div><span className="card-kicker">SEARCH</span><h2>SEO details</h2></div></header>
-            <label className="page-editor-field" htmlFor="website-post-focus-keyword">
-              Focus keyword
-              <input
-                autoComplete="off"
-                id="website-post-focus-keyword"
-                maxLength={100}
-                onChange={(event) => setForm((current) => ({ ...current, focus_keyword: event.target.value }))}
-                placeholder="e.g. sustainable interior design"
-                value={form.focus_keyword ?? ""}
-              />
-              <small>Use one specific phrase consistently in the title, URL, description, and opening paragraph.</small>
-              <PostFieldSeoScore {...fieldSeoSummary("website-post-focus-keyword")} />
-            </label>
+            <div className="website-post-excerpt-field">
+              <label className="page-editor-field" htmlFor="website-post-focus-keyword">
+                <span className="website-post-excerpt-heading">
+                  <span>Focus keyword</span>
+                  {renderAIFieldError("focus_keyword")}
+                </span>
+                <input
+                  autoComplete="off"
+                  id="website-post-focus-keyword"
+                  maxLength={100}
+                  onChange={(event) => {
+                    clearAIFieldError("focus_keyword");
+                    setForm((current) => ({ ...current, focus_keyword: event.target.value }));
+                  }}
+                  placeholder="e.g. sustainable interior design"
+                  value={form.focus_keyword ?? ""}
+                />
+                <small>Use one specific phrase consistently in the title, URL, description, and opening paragraph.</small>
+              </label>
+              <div className="website-post-field-actions">
+                <PostFieldSeoScore {...fieldSeoSummary("website-post-focus-keyword")} />
+                <button
+                  className="secondary-button website-post-ai-fill-button"
+                  disabled={!canManage || saving || isGeneratingAIDraft || isGeneratingAIExcerpt || generatingSEOField !== null}
+                  onClick={() => void fillSEOFieldWithAI("focus_keyword")}
+                  type="button"
+                >
+                  {generatingSEOField === "focus_keyword"
+                    ? <LoaderCircle className="website-creation-spinner" size={14} />
+                    : <Sparkles size={14} />}
+                  {generatingSEOField === "focus_keyword" ? "Generating..." : "Write with AI"}
+                </button>
+              </div>
+            </div>
             <div className="website-post-excerpt-field">
               <div className="website-post-excerpt-heading">
                 <label htmlFor="website-post-seo-title">SEO title</label>
+                {renderAIFieldError("seo_title")}
+              </div>
+              <input
+                className="website-post-seo-title-input"
+                id="website-post-seo-title"
+                maxLength={200}
+                onChange={(event) => {
+                  clearAIFieldError("seo_title");
+                  setForm((current) => ({ ...current, seo_title: event.target.value }));
+                }}
+                value={form.seo_title ?? ""}
+              />
+              <div className="website-post-field-actions">
                 <PostFieldSeoScore {...fieldSeoSummary("website-post-seo-title")} />
                 <button
                   className="secondary-button website-post-ai-fill-button"
@@ -1208,17 +1281,23 @@ export default function WebsitePostEditorPage({
                   {generatingSEOField === "seo_title" ? "Generating..." : "Write with AI"}
                 </button>
               </div>
-              <input
-                className="website-post-seo-title-input"
-                id="website-post-seo-title"
-                maxLength={200}
-                onChange={(event) => setForm((current) => ({ ...current, seo_title: event.target.value }))}
-                value={form.seo_title ?? ""}
-              />
             </div>
             <div className="website-post-excerpt-field">
               <div className="website-post-excerpt-heading">
                 <label htmlFor="website-post-meta-description">Meta description</label>
+                {renderAIFieldError("meta_description")}
+              </div>
+              <textarea
+                className="website-post-excerpt-textarea"
+                id="website-post-meta-description"
+                maxLength={1000}
+                onChange={(event) => {
+                  clearAIFieldError("meta_description");
+                  setForm((current) => ({ ...current, meta_description: event.target.value }));
+                }}
+                value={form.meta_description ?? ""}
+              />
+              <div className="website-post-field-actions">
                 <PostFieldSeoScore {...fieldSeoSummary("website-post-meta-description")} />
                 <button
                   className="secondary-button website-post-ai-fill-button"
@@ -1232,13 +1311,6 @@ export default function WebsitePostEditorPage({
                   {generatingSEOField === "meta_description" ? "Generating..." : "Write with AI"}
                 </button>
               </div>
-              <textarea
-                className="website-post-excerpt-textarea"
-                id="website-post-meta-description"
-                maxLength={1000}
-                onChange={(event) => setForm((current) => ({ ...current, meta_description: event.target.value }))}
-                value={form.meta_description ?? ""}
-              />
             </div>
           </section>
           <section aria-label="Post hero preview" className="website-post-live-hero">
@@ -1262,6 +1334,24 @@ export default function WebsitePostEditorPage({
           <section className="content-card website-post-blocks-card">
             <header>
               <div><span className="card-kicker">CONTENT</span><h2>Post content</h2></div>
+              {renderAIFieldError("post_content")}
+            </header>
+            <p className="website-post-ai-note">
+              Write the complete post here or fill it with AI. Aim for 1,500–2,000 words and review generated content before saving.
+            </p>
+            <PostRichTextEditor
+              canManage={canManage}
+              websiteId={websiteId}
+              onChange={(value) => {
+                clearAIFieldError("post_content");
+                setForm((current) => ({
+                  ...current,
+                  content: richTextHtmlToBlocks(value, current.content),
+                }));
+              }}
+              value={richTextBlocksToHtml(form.content)}
+            />
+            <div className="website-post-field-actions">
               <PostFieldSeoScore {...fieldSeoSummary("website-post-rich-content")} />
               <button
                 className="secondary-button website-post-ai-fill-button"
@@ -1274,23 +1364,33 @@ export default function WebsitePostEditorPage({
                   : <Sparkles size={14} />}
                 {isGeneratingAIDraft ? "Filling..." : "Fill with AI"}
               </button>
-            </header>
-            <p className="website-post-ai-note">
-              Write the complete post here or fill it with AI. Aim for 1,500–2,000 words and review generated content before saving.
-            </p>
-            <PostRichTextEditor
-              canManage={canManage}
-              websiteId={websiteId}
-              onChange={(value) => setForm((current) => ({
-                ...current,
-                content: richTextHtmlToBlocks(value, current.content),
-              }))}
-              value={richTextBlocksToHtml(form.content)}
-            />
+            </div>
           </section>
         </div>
 
         <aside className="website-post-editor-sidebar">
+          <section aria-label="On-post SEO checklist" className="page-seo-checklist website-post-seo-checklist">
+            <div className="page-seo-checklist-header">
+              <div><span className="card-kicker">LIVE ANALYSIS</span><h2>Blog SEO Score</h2></div>
+              <strong className={`website-post-overall-seo is-${postSeoTier(overallSeoScore)}`}>
+                {overallSeoScore}% overall
+              </strong>
+            </div>
+            <div className="page-seo-checklist-legend">
+              <span className="is-poor">Needs attention</span>
+              <span className="is-partial">Improve</span>
+              <span className="is-good">Good</span>
+              <span className="is-strong">Strong</span>
+            </div>
+            <div className="page-seo-checklist-groups">
+              {postSeoCategoryScores.map(({ category, score }) => (
+                <section className="page-seo-check-category" key={category}>
+                  <h3>{category}<span>{score}%</span></h3>
+                </section>
+              ))}
+            </div>
+            <p className="page-seo-checklist-note">Checks update as you edit. Link, word-count, image-alt, and search-snippet signals are based on the current post draft.</p>
+          </section>
           <section className="content-card website-post-publish-card">
             <header><div><span className="card-kicker">PUBLISHING</span><h2>Post settings</h2></div></header>
             <label className="page-editor-field">Status<select disabled={!canManage} onChange={(event) => setForm((current) => ({ ...current, status: event.target.value as WebsitePostInput["status"] }))} value={form.status}><option value="draft">Draft</option><option value="published">Publish now</option><option value="scheduled">Schedule</option></select></label>
@@ -1532,45 +1632,6 @@ export default function WebsitePostEditorPage({
               )}
             </details>
           )}
-        </aside>
-        <aside aria-label="On-post SEO checklist" className="page-seo-checklist website-post-seo-checklist">
-          <div className="page-seo-checklist-header">
-            <div><span className="card-kicker">LIVE ANALYSIS</span><h2>Blog SEO Score</h2></div>
-            <strong className={`website-post-overall-seo is-${postSeoTier(overallSeoScore)}`}>
-              {overallSeoScore}% overall
-            </strong>
-            <span className="page-seo-check-count">{goodPostSeoChecks}/{totalPostSeoChecks} good</span>
-          </div>
-          <div className="page-seo-checklist-legend">
-            <span className="is-poor">Needs attention</span>
-            <span className="is-partial">Improve</span>
-            <span className="is-good">Good</span>
-            <span className="is-strong">Strong</span>
-          </div>
-          <div className="page-seo-checklist-groups">
-            {postSeoGroups.map(([category, checks]) => (
-              <section className="page-seo-check-category" key={category}>
-                <h3>{category}<span>{checks.length}</span></h3>
-                <ol>
-                  {checks.map((check) => (
-                    <li key={check.label}>
-                      <button
-                        aria-label={`${check.label}: ${check.score}%`}
-                        className={`page-seo-check-row is-${check.tier}`}
-                        onClick={() => focusPostSeoField(check.focusId)}
-                        type="button"
-                      >
-                        <span className="page-seo-check-number">{check.score}%</span>
-                        <span className="page-seo-check-label">{check.label}</span>
-                        <span aria-label={`${check.tier}: ${check.score}%`} className="page-seo-check-status" title={`${check.tier}: ${check.score}%`} />
-                      </button>
-                    </li>
-                  ))}
-                </ol>
-              </section>
-            ))}
-          </div>
-          <p className="page-seo-checklist-note">Checks update as you edit. Link, word-count, image-alt, and search-snippet signals are based on the current post draft.</p>
         </aside>
       </form>
     </div>
